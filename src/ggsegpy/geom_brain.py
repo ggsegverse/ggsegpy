@@ -35,6 +35,7 @@ class _BrainLayers:
         color,
         size,
         na_fill,
+        context_fill,
         show_legend,
         kwargs,
     ):
@@ -46,6 +47,7 @@ class _BrainLayers:
         self.color = color
         self.size = size
         self.na_fill = na_fill
+        self.context_fill = context_fill
         self.show_legend = show_legend
         self.kwargs = kwargs
         self._extra_layers = []
@@ -77,10 +79,6 @@ class _BrainLayers:
             views = [self.view] if isinstance(self.view, str) else self.view
             sf = sf[sf["view"].isin(views)]
 
-        # Colour resolves at draw time from the atlas palette, as ggseg does,
-        # so regions dropped by atlas_region_keep() draw as grey context.
-        sf["color"] = sf["label"].map(atlas.palette).fillna("#A9A9A9")
-
         if self.position is not None:
             pos = self.position
         elif atlas.type == "cortical":
@@ -89,12 +87,28 @@ class _BrainLayers:
             pos = position_brain(rows=None, cols="view")
         sf = pos.apply(sf)
 
+        # Context is any geometry without a core row; it is drawn as its own
+        # layer beneath the regions, as ggseg does, so no mapping or palette
+        # can colour it.
+        is_context = ~sf["label"].isin(atlas.core["label"])
+        context_sf = sf[is_context]
+        sf = sf[~is_context].copy()
+        sf["color"] = sf["label"].map(atlas.palette).fillna(self.na_fill)
+
         plot_data = _extract_coordinates(sf)
         fill_col = _determine_fill_column(plot_data, self.mapping)
 
         base_aes = aes(x="x", y="y", group="group_id", fill=fill_col)
 
         layers = [
+            geom_polygon(
+                data=_extract_coordinates(context_sf),
+                mapping=aes(x="x", y="y", group="group_id"),
+                fill=self.context_fill,
+                color=self.color,
+                size=self.size,
+                show_legend=False,
+            ),
             geom_polygon(
                 data=plot_data,
                 mapping=base_aes,
@@ -136,6 +150,7 @@ def geom_brain(
     color: str = "black",
     size: float = 0.1,
     na_fill: str = "grey",
+    context_fill: str = "grey",
     show_legend: bool = True,
     **kwargs: Any,
 ) -> _BrainLayers:
@@ -166,6 +181,9 @@ def geom_brain(
         Outline width. Default is 0.1.
     na_fill
         Color for regions with missing data. Default is 'grey'.
+    context_fill
+        Color for context geometry such as the medial wall, which has no
+        core row and is never coloured by data. Default is 'grey'.
     show_legend
         Whether to show the legend. Default is True.
     **kwargs
@@ -207,6 +225,7 @@ def geom_brain(
         color=color,
         size=size,
         na_fill=na_fill,
+        context_fill=context_fill,
         show_legend=show_legend,
         kwargs=kwargs,
     )

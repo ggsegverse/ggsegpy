@@ -13,10 +13,12 @@ class TestGeomBrain:
         assert isinstance(p, ggplot)
 
     def test_plot_with_data(self):
-        data = pd.DataFrame({
-            "label": ["lh_bankssts", "rh_bankssts"],
-            "value": [0.5, 0.8],
-        })
+        data = pd.DataFrame(
+            {
+                "label": ["lh_bankssts", "rh_bankssts"],
+                "value": [0.5, 0.8],
+            }
+        )
         p = ggplot(data) + geom_brain(atlas=dk(), mapping=aes(fill="value"))
         assert isinstance(p, ggplot)
 
@@ -41,8 +43,16 @@ class TestGeomBrain:
         from ggsegpy import atlas_region_keep
 
         frontal = atlas_region_keep(dk(), "frontal")
-        polygons = geom_brain(atlas=frontal).layers[0].data
-        kept = polygons[polygons["label"].isin(frontal.labels)]
-        dropped = polygons[~polygons["label"].isin(frontal.labels)]
-        assert (dropped["color"] == "#A9A9A9").all()
-        assert not (kept["color"] == "#A9A9A9").any()
+        context, regions = geom_brain(atlas=frontal, context_fill="pink").layers[:2]
+        assert context.aes_params["fill"] == "pink"
+        assert set(context.data["label"]) >= {"lh_unknown", "lh_bankssts"}
+        assert set(regions.data["label"]) == set(frontal.labels)
+        assert not (regions.data["color"] == "grey").any()
+
+    def test_context_fill_is_independent_of_mapped_data(self):
+        data = pd.DataFrame({"label": ["lh_bankssts"], "value": [1.0]})
+        context = geom_brain(
+            atlas=dk(), data=data, mapping=aes(fill="value"), context_fill="pink"
+        ).layers[0]
+        assert context.aes_params["fill"] == "pink"
+        assert "lh_unknown" in set(context.data["label"])
