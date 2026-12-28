@@ -36,3 +36,13 @@ class TestGeomBrain:
         gb = geom_brain(atlas=dk(), hemi="left", view="lateral")
         assert hasattr(gb, "layers")
         assert len(gb.layers) > 0
+
+    def test_regions_outside_palette_draw_as_context(self):
+        from ggsegpy import atlas_region_keep
+
+        frontal = atlas_region_keep(dk(), "frontal")
+        polygons = geom_brain(atlas=frontal).layers[0].data
+        kept = polygons[polygons["label"].isin(frontal.labels)]
+        dropped = polygons[~polygons["label"].isin(frontal.labels)]
+        assert (dropped["color"] == "#A9A9A9").all()
+        assert not (kept["color"] == "#A9A9A9").any()

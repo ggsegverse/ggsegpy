@@ -25,10 +25,12 @@ class BrainAtlas:
     atlas
         Short name for the atlas (e.g., 'dk', 'aseg', 'tracula').
     type
-        Atlas type: 'cortical', 'subcortical', or 'tract'.
+        Atlas type: 'cortical', 'subcortical', 'white_matter' or 'tract'.
     core
-        DataFrame with required columns: hemi, region, label.
-        One row per unique region.
+        DataFrame with required columns: hemi, region, label. ``region`` is
+        the short hemisphere-free key ('bankssts'); the spelled-out name is
+        in ``display``. One row per label; context geometry such as the
+        medial wall has no core row.
     data
         Type-specific data container (CorticalData, SubcorticalData,
         or TractData).
@@ -45,7 +47,7 @@ class BrainAtlas:
     """
 
     atlas: str
-    type: Literal["cortical", "subcortical", "tract"]
+    type: Literal["cortical", "subcortical", "white_matter", "tract"]
     core: pd.DataFrame
     data: AtlasData
     palette: dict[str, str] = field(default_factory=dict)

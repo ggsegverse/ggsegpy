@@ -183,14 +183,14 @@ class TestAtlasCoreAdd:
         atlas = dk()
         meta = pd.DataFrame({
             "region": ["precentral", "postcentral"],
-            "lobe": ["frontal", "parietal"],
+            "network": ["motor", "somatosensory"],
         })
 
         enriched = atlas_core_add(atlas, meta, by="region")
 
-        assert "lobe" in enriched.core.columns
+        assert "network" in enriched.core.columns
         precentral_row = enriched.core[enriched.core["region"] == "precentral"]
-        assert precentral_row["lobe"].iloc[0] == "frontal"
+        assert precentral_row["network"].iloc[0] == "motor"
 
 
 class TestAtlasViewRemove:

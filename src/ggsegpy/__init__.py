@@ -15,6 +15,7 @@ from ggsegpy.atlas import (
 )
 from ggsegpy.atlas_utils import (
     atlas_core_add,
+    atlas_display,
     atlas_labels,
     atlas_meshes,
     atlas_palette,
@@ -91,6 +92,7 @@ __all__ = [
     "annotate_brain",
     "aseg",
     "atlas_core_add",
+    "atlas_display",
     "atlas_labels",
     "atlas_meshes",
     "atlas_palette",

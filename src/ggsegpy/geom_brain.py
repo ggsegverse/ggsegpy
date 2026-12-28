@@ -77,6 +77,10 @@ class _BrainLayers:
             views = [self.view] if isinstance(self.view, str) else self.view
             sf = sf[sf["view"].isin(views)]
 
+        # Colour resolves at draw time from the atlas palette, as ggseg does,
+        # so regions dropped by atlas_region_keep() draw as grey context.
+        sf["color"] = sf["label"].map(atlas.palette).fillna("#A9A9A9")
+
         if self.position is not None:
             pos = self.position
         elif atlas.type == "cortical":

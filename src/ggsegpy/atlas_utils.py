@@ -83,7 +83,7 @@ def atlas_regions(atlas: BrainAtlas) -> list[str]:
     --------
     >>> from ggsegpy import dk, atlas_regions
     >>> atlas_regions(dk())[:3]
-    ['banks of superior temporal sulcus', 'caudal anterior cingulate', ...]
+    ['bankssts', 'caudalanteriorcingulate', 'caudalmiddlefrontal']
     """
     regions = atlas.core["region"].dropna().unique().tolist()
     return sorted(regions)
@@ -110,6 +110,30 @@ def atlas_labels(atlas: BrainAtlas) -> list[str]:
     """
     labels = atlas.core["label"].dropna().unique().tolist()
     return sorted(labels)
+
+
+def atlas_display(atlas: BrainAtlas) -> list[str]:
+    """Spelled-out region names, one per core row in row order.
+
+    Parameters
+    ----------
+    atlas
+        Brain atlas object.
+
+    Returns
+    -------
+    list[str]
+        The core ``display`` column; falls back to ``region`` when an
+        atlas has no display names.
+
+    Examples
+    --------
+    >>> from ggsegpy import dk, atlas_display
+    >>> atlas_display(dk())[:2]
+    ['banks of superior temporal sulcus', 'caudal anterior cingulate']
+    """
+    column = "display" if "display" in atlas.core.columns else "region"
+    return atlas.core[column].tolist()
 
 
 def atlas_type(atlas: BrainAtlas) -> str:
