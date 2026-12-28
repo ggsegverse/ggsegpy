@@ -217,10 +217,9 @@ def atlas_sf(atlas: BrainAtlas) -> gpd.GeoDataFrame:
 
     geometry_df = atlas.data.ggseg.copy()
 
-    for col in ["hemi", "region"]:
-        if col in geometry_df.columns:
-            del geometry_df[col]
-
+    geometry_df = geometry_df.drop(
+        columns=atlas.core.columns.difference(["label"]), errors="ignore"
+    )
     result = geometry_df.merge(atlas.core, on="label", how="left")
 
     if atlas.palette:

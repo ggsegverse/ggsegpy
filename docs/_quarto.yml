@@ -115,6 +115,7 @@ quartodoc:
       contents:
         - atlas_regions
         - atlas_labels
+        - atlas_display
         - atlas_views
         - atlas_palette
         - atlas_sf

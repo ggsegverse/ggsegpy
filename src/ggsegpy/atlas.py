@@ -168,11 +168,7 @@ class BrainAtlas:
 
         sf = self.data.ggseg.copy()
 
-        core_cols = ["hemi", "region"]
-        for col in core_cols:
-            if col in sf.columns:
-                del sf[col]
-
+        sf = sf.drop(columns=self.core.columns.difference(["label"]), errors="ignore")
         result = sf.merge(self.core, on="label", how="left")
 
         result["atlas"] = self.atlas

@@ -98,3 +98,8 @@ class TestCorticalAtlas:
         atlas = dk()
         assert len(atlas.palette) > 0
         assert "lh_bankssts" in atlas.palette
+
+    def test_to_dataframe_has_no_duplicated_core_columns(self):
+        columns = dk().to_dataframe().columns
+        assert not [c for c in columns if c.endswith(("_x", "_y"))]
+        assert {"display", "lobe", "color"} <= set(columns)

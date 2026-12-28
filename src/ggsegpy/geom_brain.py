@@ -9,12 +9,10 @@ from plotnine import (
     coord_fixed,
     geom_polygon,
     scale_fill_identity,
-    scale_fill_manual,
 )
 from plotnine.mapping import aes as aes_class
 
 from ggsegpy.join import brain_join
-from ggsegpy.palettes import scale_fill_brain
 from ggsegpy.position_brain import position_brain
 from ggsegpy.themes import theme_brain
 
@@ -63,17 +61,23 @@ class _BrainLayers:
 
             atlas = dk()
 
+        if atlas.data.ggseg is None:
+            raise ValueError(f"Atlas '{atlas.atlas}' has no 2D geometry to draw")
         sf = atlas.data.ggseg.copy()
-
         explicit_data = getattr(self, "_explicit_data", None)
         if explicit_data is not None:
             sf = brain_join(explicit_data, atlas)
         elif gg_data is not None and len(gg_data) > 0:
             sf = brain_join(gg_data, atlas)
+        # Context is any geometry without a core row; it is drawn as its own
+        # layer beneath the regions so no mapping or palette can colour it.
+        is_context = ~sf["label"].isin(atlas.core["label"])
 
         if self.hemi is not None:
             hemis = [self.hemi] if isinstance(self.hemi, str) else self.hemi
-            sf = sf[sf["hemi"].isin(hemis)]
+            # Midline context (e.g. the cortex outline of a slice atlas) is
+            # shown under any hemi filter; lh_/rh_ context follows its side.
+            sf = sf[sf["hemi"].isin(hemis) | (is_context & (sf["hemi"] == "midline"))]
 
         if self.view is not None:
             views = [self.view] if isinstance(self.view, str) else self.view
@@ -87,9 +91,6 @@ class _BrainLayers:
             pos = position_brain(rows=None, cols="view")
         sf = pos.apply(sf)
 
-        # Context is any geometry without a core row; it is drawn as its own
-        # layer beneath the regions, as ggseg does, so no mapping or palette
-        # can colour it.
         is_context = ~sf["label"].isin(atlas.core["label"])
         context_sf = sf[is_context]
         sf = sf[~is_context].copy()
@@ -108,6 +109,7 @@ class _BrainLayers:
                 color=self.color,
                 size=self.size,
                 show_legend=False,
+                **self.kwargs,
             ),
             geom_polygon(
                 data=plot_data,
@@ -123,9 +125,6 @@ class _BrainLayers:
 
         if fill_col == "color":
             layers.append(scale_fill_identity())
-        elif fill_col == "region" and atlas.palette:
-            fill_palette = scale_fill_brain(atlas.palette, self.na_fill)
-            layers.append(scale_fill_manual(values=fill_palette, na_value=self.na_fill))
 
         return layers + self._extra_layers
 
@@ -348,6 +347,8 @@ def annotate_brain(
         from ggsegpy.atlases import dk
 
         atlas = dk()
+    if atlas.data.ggseg is None:
+        raise ValueError(f"Atlas '{atlas.atlas}' has no 2D geometry to annotate")
 
     sf = atlas.data.ggseg.copy()
 

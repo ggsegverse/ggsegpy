@@ -20,6 +20,10 @@ from ggsegpy.data import (
 DATA_DIR = Path(__file__).parent / "data"
 
 
+class UnsupportedAtlasType(ValueError):
+    pass
+
+
 def dk() -> CorticalAtlas:
     return load_atlas("dk", DATA_DIR)
 
@@ -35,17 +39,20 @@ def tracula() -> TractAtlas:
 def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
     """Build an atlas from the parquet tables ggsegpy-data's exporter writes.
 
-    Expects ``{name}_core.parquet``, ``{name}_meta.json`` and optionally
-    ``{name}_2d.parquet`` and ``{name}_3d.parquet`` in ``data_dir``.
+    Expects ``{name}_core.parquet`` and ``{name}_meta.json`` in ``data_dir``;
+    ``{name}_2d.parquet`` and ``{name}_3d.parquet`` are read when present,
+    so an atlas may be 2D-only or 3D-only.
     """
     with open(data_dir / f"{name}_meta.json") as f:
         meta = json.load(f)
     atlas_type = meta["type"]
 
     core = pd.read_parquet(data_dir / f"{name}_core.parquet")
+    if "color" not in core.columns:
+        core["color"] = "#A9A9A9"
+    palette = dict(zip(core["label"], core["color"].fillna("#A9A9A9")))
     ggseg = _load_ggseg(data_dir / f"{name}_2d.parquet", core)
     path_3d = data_dir / f"{name}_3d.parquet"
-    palette = dict(zip(core["label"], core["color"].fillna("#A9A9A9")))
 
     if atlas_type == "cortical":
         return CorticalAtlas(
@@ -54,7 +61,7 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
             core=core,
             data=CorticalData(
                 ggseg=ggseg,
-                ggseg3d=pd.read_parquet(path_3d),
+                ggseg3d=pd.read_parquet(path_3d) if path_3d.exists() else None,
                 mesh=_load_brain_meshes(),
             ),
             palette=palette,
@@ -75,7 +82,7 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
             data=TractData(ggseg=ggseg, ggseg3d=_load_centerlines(path_3d)),
             palette=palette,
         )
-    raise ValueError(
+    raise UnsupportedAtlasType(
         f"Atlas '{name}' has type '{atlas_type}', which ggsegpy cannot draw yet. "
         "Supported: cortical, subcortical, white_matter, tract."
     )
@@ -142,7 +149,9 @@ def _load_brain_meshes() -> BrainMeshes | None:
     return BrainMeshes(surfaces=surfaces)
 
 
-def _load_meshes(path: Path) -> pd.DataFrame:
+def _load_meshes(path: Path) -> pd.DataFrame | None:
+    if not path.exists():
+        return None
     df = pd.read_parquet(path)
 
     def stack(row, cols):
@@ -165,12 +174,18 @@ def _load_meshes(path: Path) -> pd.DataFrame:
     )
 
 
-def _load_centerlines(path: Path) -> pd.DataFrame:
+def _load_centerlines(path: Path) -> pd.DataFrame | None:
+    if not path.exists():
+        return None
     df = pd.read_parquet(path)
 
-    def reshape(arr):
+    def reshape(label, arr):
         arr = np.asarray(arr)
+        if arr.size % 3:
+            raise ValueError(f"Centerline of {label!r} is not an n x 3 array")
         return arr.reshape(3, -1).T.tolist()
 
-    df["centerline"] = df["centerline"].apply(reshape)
+    df["centerline"] = [
+        reshape(label, arr) for label, arr in zip(df["label"], df["centerline"])
+    ]
     return df

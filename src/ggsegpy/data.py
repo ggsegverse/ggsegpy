@@ -33,46 +33,40 @@ class BrainMeshes:
         return list(self.surfaces.keys())
 
 
+def _require_columns(df: pd.DataFrame | None, required: set[str], name: str) -> None:
+    if df is not None and not required.issubset(df.columns):
+        raise ValueError(
+            f"{name} missing required columns: {required - set(df.columns)}"
+        )
+
+
 @dataclass
 class CorticalData:
-    ggseg: gpd.GeoDataFrame
-    ggseg3d: pd.DataFrame
+    ggseg: gpd.GeoDataFrame | None
+    ggseg3d: pd.DataFrame | None
     mesh: BrainMeshes | None = None
 
     def __post_init__(self) -> None:
-        required_ggseg_cols = {"label", "hemi", "region", "geometry"}
-        if not required_ggseg_cols.issubset(self.ggseg.columns):
-            missing = required_ggseg_cols - set(self.ggseg.columns)
-            raise ValueError(f"ggseg missing required columns: {missing}")
-
-        required_3d_cols = {"label", "vertex_indices"}
-        if not required_3d_cols.issubset(self.ggseg3d.columns):
-            missing = required_3d_cols - set(self.ggseg3d.columns)
-            raise ValueError(f"ggseg3d missing required columns: {missing}")
+        _require_columns(self.ggseg, {"label", "hemi", "region", "geometry"}, "ggseg")
+        _require_columns(self.ggseg3d, {"label", "vertex_indices"}, "ggseg3d")
 
 
 @dataclass
 class SubcorticalData:
     ggseg: gpd.GeoDataFrame | None
-    ggseg3d: pd.DataFrame
+    ggseg3d: pd.DataFrame | None
 
     def __post_init__(self) -> None:
-        required_3d_cols = {"label", "vertices", "faces"}
-        if not required_3d_cols.issubset(self.ggseg3d.columns):
-            missing = required_3d_cols - set(self.ggseg3d.columns)
-            raise ValueError(f"ggseg3d missing required columns: {missing}")
+        _require_columns(self.ggseg3d, {"label", "vertices", "faces"}, "ggseg3d")
 
 
 @dataclass
 class TractData:
     ggseg: gpd.GeoDataFrame | None
-    ggseg3d: pd.DataFrame
+    ggseg3d: pd.DataFrame | None
 
     def __post_init__(self) -> None:
-        required_3d_cols = {"label", "centerline"}
-        if not required_3d_cols.issubset(self.ggseg3d.columns):
-            missing = required_3d_cols - set(self.ggseg3d.columns)
-            raise ValueError(f"ggseg3d missing required columns: {missing}")
+        _require_columns(self.ggseg3d, {"label", "centerline"}, "ggseg3d")
 
 
 AtlasData = CorticalData | SubcorticalData | TractData

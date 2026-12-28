@@ -249,6 +249,8 @@ def ggseg3d(
         from ggsegpy.atlases import dk
 
         atlas = dk()
+    if atlas.data.ggseg3d is None:
+        raise ValueError(f"Atlas '{atlas.atlas}' has no 3D data to draw")
 
     if hemisphere is not None:
         hemis = [hemisphere] if isinstance(hemisphere, str) else hemisphere
@@ -1051,48 +1053,26 @@ def add_atlas(
         hemis = [hemisphere] if isinstance(hemisphere, str) else hemisphere
         atlas = atlas.filter(hemi=hemis)
 
+    if atlas.data.ggseg3d is None:
+        raise ValueError(f"Atlas '{atlas.atlas}' has no 3D data to draw")
+
     merged_data = None
     if data is not None:
         merged_data = brain_join(data, atlas)
 
     use_palette = palette or atlas.palette
 
-    if atlas.type == "cortical":
-        _add_cortical_surfaces(
-            fig=fig,
-            atlas=atlas,
-            data=merged_data,
-            color=color,
-            label_by="region",
-            text_by=None,
-            palette=use_palette,
-            na_color=na_color,
-            na_alpha=opacity,
-        )
-    elif atlas.type == "subcortical":
-        _add_subcortical_meshes(
-            fig=fig,
-            atlas=atlas,
-            data=merged_data,
-            color=color,
-            label_by="region",
-            text_by=None,
-            palette=use_palette,
-            na_color=na_color,
-            na_alpha=opacity,
-        )
-    elif atlas.type == "tract":
-        _add_tract_tubes(
-            fig=fig,
-            atlas=atlas,
-            data=merged_data,
-            color=color,
-            label_by="region",
-            text_by=None,
-            palette=use_palette,
-            na_color=na_color,
-            na_alpha=opacity,
-        )
+    add_brain_meshes(
+        atlas,
+        fig=fig,
+        data=merged_data,
+        color=color,
+        label_by="region",
+        text_by=None,
+        palette=use_palette,
+        na_color=na_color,
+        na_alpha=opacity,
+    )
 
     for trace in fig.data:
         if hasattr(trace, "opacity") and trace.opacity is None:
