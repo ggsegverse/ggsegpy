@@ -67,19 +67,23 @@ dict keyed by atlas name; pick the one you want with
 
 ## Load a directory of files directly
 
-If you were handed the parquet files some other way, skip the registry and
-cache entirely. Each atlas is four files (five for a cerebellar atlas), which
-the atlas package attaches to its GitHub release:
+If you were handed an atlas file some other way, skip the registry and
+cache entirely. Each atlas is one parquet file, `{name}.parquet`, which the
+atlas package attaches to its GitHub release: one row per label, with the
+core columns (`label`, `hemi`, `region`, `display`, colour) next to nested
+columns for whatever geometry the atlas has:
 
-| File | Content |
-|------|---------|
-| `{name}_core.parquet` | one row per region: `label`, `hemi`, `region`, `display`, colour |
-| `{name}_2d.parquet` | 2D polygon geometry, if the atlas has it |
-| `{name}_3d.parquet` | vertex indices, meshes or tract centerlines, if the atlas has them |
-| `{name}_nuclei.parquet` | deep-nuclei meshes, cerebellar atlases only |
-| `{name}_meta.json` | the atlas name and type |
+| Column | Content |
+|--------|---------|
+| `geometry` | 2D polygons, one per view, as WKB |
+| `vertex_indices` | 0-based vertices on the shared surface mesh (cortical, cerebellar, hippocampal) |
+| `mesh` | the structure's own triangle mesh (subcortical, white matter, cerebellar nuclei) |
+| `centerline`, `tangents` | tract centerlines |
 
-Put them in one directory and load by name:
+The file's metadata (`ggseg.atlas`, `ggseg.type`, `ggseg.schema`) says what
+it is, so nothing travels with it.
+
+Put it in a directory and load by name:
 
 ```{python}
 #| eval: false

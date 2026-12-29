@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 from ggsegpy.atlas import (
     BrainAtlas,
@@ -26,6 +26,7 @@ from ggsegpy.data import (
 )
 
 DATA_DIR = Path(__file__).parent / "data"
+NESTED_COLUMNS = ("geometry", "vertex_indices", "mesh", "centerline", "tangents")
 
 
 class UnsupportedAtlasType(ValueError):
@@ -53,77 +54,58 @@ def hippunfold() -> HippocampalAtlas:
 
 
 def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
-    """Build an atlas from the parquet tables ggsegpy-data's exporter writes.
+    """Build an atlas from ``{name}.parquet``, as ggsegpy-data's exporter writes it.
 
-    Expects ``{name}_core.parquet`` and ``{name}_meta.json`` in ``data_dir``;
-    ``{name}_2d.parquet``, ``{name}_3d.parquet`` and, for a cerebellar atlas,
-    ``{name}_nuclei.parquet`` are read when present, so an atlas may be
-    2D-only or 3D-only.
+    One row per label with nested ``geometry``, ``vertex_indices``, ``mesh``
+    and ``centerline`` columns, each null where the label has none, and the
+    atlas name and type in the file metadata. An atlas may be 2D-only or
+    3D-only.
     """
-    with open(data_dir / f"{name}_meta.json") as f:
-        meta = json.load(f)
+    table = pq.read_table(data_dir / f"{name}.parquet")
+    meta = {
+        key.decode()[len("ggseg.") :]: value.decode()
+        for key, value in (table.schema.metadata or {}).items()
+        if key.startswith(b"ggseg.")
+    }
+    if "type" not in meta:
+        raise ValueError(
+            f"{name}.parquet carries no ggseg metadata: this export predates the "
+            "format this ggsegpy reads. It is refreshed when the atlas package "
+            "next releases; until then use an older ggsegpy."
+        )
     atlas_type = meta["type"]
 
-    core = pd.read_parquet(data_dir / f"{name}_core.parquet")
+    plain = [c for c in table.column_names if c not in NESTED_COLUMNS]
+    rows = table.select(plain).to_pandas()
+    core = rows[~rows["context"]].drop(columns="context").reset_index(drop=True)
     if "color" not in core.columns:
         core["color"] = "#A9A9A9"
     palette = dict(zip(core["label"], core["color"].fillna("#A9A9A9")))
-    ggseg = _load_ggseg(data_dir / f"{name}_2d.parquet", core)
-    path_3d = data_dir / f"{name}_3d.parquet"
+    labels = rows["label"].tolist()
+
+    ggseg = _geometry_frame(table, labels, core)
+    vertices = _vertex_frame(table, labels)
+    meshes = _mesh_frame(table, labels)
+    centerlines = _centerline_frame(table, labels)
+    common = dict(atlas=meta.get("atlas", name), type=atlas_type, core=core)
 
     if atlas_type == "cortical":
-        return CorticalAtlas(
-            atlas=meta["atlas"],
-            type=atlas_type,
-            core=core,
-            data=CorticalData(
-                ggseg=ggseg,
-                ggseg3d=pd.read_parquet(path_3d) if path_3d.exists() else None,
-                mesh=_load_brain_meshes(),
-            ),
-            palette=palette,
-        )
+        data = CorticalData(ggseg=ggseg, ggseg3d=vertices, mesh=_load_brain_meshes())
+        return CorticalAtlas(data=data, palette=palette, **common)
     if atlas_type in ("subcortical", "white_matter"):
-        return SubcorticalAtlas(
-            atlas=meta["atlas"],
-            type=atlas_type,
-            core=core,
-            data=SubcorticalData(ggseg=ggseg, ggseg3d=_load_meshes(path_3d)),
-            palette=palette,
-        )
+        data = SubcorticalData(ggseg=ggseg, ggseg3d=meshes)
+        return SubcorticalAtlas(data=data, palette=palette, **common)
     if atlas_type == "tract":
-        return TractAtlas(
-            atlas=meta["atlas"],
-            type=atlas_type,
-            core=core,
-            data=TractData(ggseg=ggseg, ggseg3d=_load_centerlines(path_3d)),
-            palette=palette,
-        )
+        data = TractData(ggseg=ggseg, ggseg3d=centerlines)
+        return TractAtlas(data=data, palette=palette, **common)
     if atlas_type == "cerebellar":
-        return CerebellarAtlas(
-            atlas=meta["atlas"],
-            type=atlas_type,
-            core=core,
-            data=CerebellarData(
-                ggseg=ggseg,
-                ggseg3d=pd.read_parquet(path_3d) if path_3d.exists() else None,
-                mesh=_load_brain_meshes(),
-                nuclei=_load_meshes(data_dir / f"{name}_nuclei.parquet"),
-            ),
-            palette=palette,
+        data = CerebellarData(
+            ggseg=ggseg, ggseg3d=vertices, mesh=_load_brain_meshes(), nuclei=meshes
         )
+        return CerebellarAtlas(data=data, palette=palette, **common)
     if atlas_type == "hippocampal":
-        return HippocampalAtlas(
-            atlas=meta["atlas"],
-            type=atlas_type,
-            core=core,
-            data=CorticalData(
-                ggseg=ggseg,
-                ggseg3d=pd.read_parquet(path_3d) if path_3d.exists() else None,
-                mesh=_load_brain_meshes(),
-            ),
-            palette=palette,
-        )
+        data = CorticalData(ggseg=ggseg, ggseg3d=vertices, mesh=_load_brain_meshes())
+        return HippocampalAtlas(data=data, palette=palette, **common)
     raise UnsupportedAtlasType(
         f"Atlas '{name}' has type '{atlas_type}', which ggsegpy cannot draw. "
         "Supported: cortical, subcortical, white_matter, tract, cerebellar, "
@@ -131,28 +113,82 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
     )
 
 
-def _load_ggseg(path: Path, core: pd.DataFrame) -> gpd.GeoDataFrame | None:
-    if not path.exists():
-        return None
-    from shapely import wkt
+def _column(table: pq.Table, name: str) -> list | None:
+    return table.column(name).to_pylist() if name in table.column_names else None
 
-    df = pd.read_parquet(path)
-    df["geometry"] = df["geometry_wkt"].apply(wkt.loads)
-    df = df.drop(columns=["geometry_wkt"])
-    df = df.merge(core, on="label", how="left")
+
+def _geometry_frame(
+    table: pq.Table, labels: list[str], core: pd.DataFrame
+) -> gpd.GeoDataFrame | None:
+    from shapely import from_wkb
+
+    geometry = _column(table, "geometry")
+    if geometry is None:
+        return None
+    records = [
+        {"label": label, "view": piece["view"], "geometry": from_wkb(piece["wkb"])}
+        for label, pieces in zip(labels, geometry)
+        if pieces
+        for piece in pieces
+    ]
+    if not records:
+        return None
+    df = pd.DataFrame(records).merge(core, on="label", how="left")
 
     # Context geometry has no core row; infer its hemisphere from the label
     # prefix so hemi filtering keeps the medial wall, as ggseg does.
     context = df["hemi"].isna()
-    labels = df.loc[context, "label"]
-    inferred_hemi = pd.Series("midline", index=labels.index)
-    inferred_hemi[labels.str.startswith("lh_")] = "left"
-    inferred_hemi[labels.str.startswith("rh_")] = "right"
+    context_labels = df.loc[context, "label"]
+    inferred_hemi = pd.Series("midline", index=context_labels.index)
+    inferred_hemi[context_labels.str.startswith("lh_")] = "left"
+    inferred_hemi[context_labels.str.startswith("rh_")] = "right"
     df.loc[context, "hemi"] = inferred_hemi
-    df.loc[context, "region"] = labels.str.replace(r"^[lr]h_", "", regex=True)
+    df.loc[context, "region"] = context_labels.str.replace(r"^[lr]h_", "", regex=True)
     df["color"] = df["color"].fillna("#A9A9A9")
 
     return gpd.GeoDataFrame(df, geometry="geometry")
+
+
+def _vertex_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
+    indices = _column(table, "vertex_indices")
+    if indices is None:
+        return None
+    rows = [(label, np.asarray(v, dtype=int)) for label, v in zip(labels, indices) if v]
+    return pd.DataFrame(rows, columns=["label", "vertex_indices"]) if rows else None
+
+
+def _mesh_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
+    meshes = _column(table, "mesh")
+    if meshes is None:
+        return None
+    rows = [
+        (
+            label,
+            np.column_stack([m["x"], m["y"], m["z"]]).tolist(),
+            np.column_stack([m["i"], m["j"], m["k"]]).astype(int).tolist(),
+        )
+        for label, m in zip(labels, meshes)
+        if m and m["x"]
+    ]
+    return pd.DataFrame(rows, columns=["label", "vertices", "faces"]) if rows else None
+
+
+def _centerline_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
+    centerlines = _column(table, "centerline")
+    if centerlines is None:
+        return None
+    tangents = _column(table, "tangents") or [None] * len(labels)
+
+    def points(pts):
+        return [[p["x"], p["y"], p["z"]] for p in pts] if pts else None
+
+    rows = [
+        (label, points(line), points(tangent))
+        for label, line, tangent in zip(labels, centerlines, tangents)
+        if line
+    ]
+    columns = ["label", "centerline", "tangents"]
+    return pd.DataFrame(rows, columns=columns) if rows else None
 
 
 def _load_brain_meshes() -> BrainMeshes | None:
@@ -185,45 +221,3 @@ def _load_brain_meshes() -> BrainMeshes | None:
         setattr(surfaces[row["surface"]], slot, make_hemi_mesh(row))
 
     return BrainMeshes(surfaces=surfaces)
-
-
-def _load_meshes(path: Path) -> pd.DataFrame | None:
-    if not path.exists():
-        return None
-    df = pd.read_parquet(path)
-
-    def stack(row, cols):
-        return np.column_stack([np.asarray(row[c]) for c in cols]).tolist()
-
-    return pd.DataFrame(
-        {
-            "label": df["label"],
-            "vertices": [
-                stack(row, ["vertices_x", "vertices_y", "vertices_z"])
-                for _, row in df.iterrows()
-            ],
-            "faces": [
-                np.asarray(
-                    stack(row, ["faces_i", "faces_j", "faces_k"]), dtype=int
-                ).tolist()
-                for _, row in df.iterrows()
-            ],
-        }
-    )
-
-
-def _load_centerlines(path: Path) -> pd.DataFrame | None:
-    if not path.exists():
-        return None
-    df = pd.read_parquet(path)
-
-    def reshape(label, arr):
-        arr = np.asarray(arr)
-        if arr.size % 3:
-            raise ValueError(f"Centerline of {label!r} is not an n x 3 array")
-        return arr.reshape(3, -1).T.tolist()
-
-    df["centerline"] = [
-        reshape(label, arr) for label, arr in zip(df["label"], df["centerline"])
-    ]
-    return df

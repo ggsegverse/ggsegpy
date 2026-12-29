@@ -12,13 +12,12 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 BUNDLED = Path(__file__).resolve().parent.parent / "src/ggsegpy/atlases/data"
-EXPORTED = {".parquet", ".json"}
+EXPORTED = {".parquet"}
 
 
 def same_content(a: Path, b: Path) -> bool:
-    if a.suffix == ".parquet":
-        return pq.read_table(a).equals(pq.read_table(b))
-    return a.read_bytes() == b.read_bytes()
+    left, right = pq.read_table(a), pq.read_table(b)
+    return left.equals(right) and left.schema.metadata == right.schema.metadata
 
 
 def drift(fresh: Path, bundled: Path = BUNDLED) -> list[str]:

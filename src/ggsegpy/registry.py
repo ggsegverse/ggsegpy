@@ -146,16 +146,12 @@ def _load_atlas_from_cache(
     from ggsegpy.atlases import UnsupportedAtlasType, load_atlas
 
     names = [
-        f["name"].removesuffix("_meta.json")
+        f["name"].removesuffix(".parquet")
         for f in info.get("files", [])
-        if f["name"].endswith("_meta.json")
+        if f["name"].endswith(".parquet")
     ]
     if not names:
-        raise ValueError(
-            f"No *_meta.json among the files in {atlas_dir}: this export predates "
-            "the format this ggsegpy reads. It is refreshed when the atlas package "
-            "next releases; until then use an older ggsegpy."
-        )
+        raise ValueError(f"No atlas parquet file among the files in {atlas_dir}")
     atlases = {}
     for name in names:
         try:

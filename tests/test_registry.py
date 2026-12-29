@@ -40,8 +40,16 @@ class TestCheckFileEntry:
 
 
 class TestLoadAtlasFromCache:
-    def test_export_without_meta_raises(self, tmp_path):
-        info = {"files": [{"name": "dk_core.parquet"}, {"name": "dk_2d.parquet"}]}
+    def test_export_without_parquet_raises(self, tmp_path):
+        info = {"files": [{"name": "dk_meta.json"}]}
+        with pytest.raises(ValueError, match="No atlas parquet"):
+            _load_atlas_from_cache(tmp_path, info)
+
+    def test_old_format_export_raises(self, tmp_path):
+        import pandas as pd
+
+        pd.DataFrame({"label": ["x"]}).to_parquet(tmp_path / "dk_core.parquet")
+        info = {"files": [{"name": "dk_core.parquet"}]}
         with pytest.raises(ValueError, match="predates"):
             _load_atlas_from_cache(tmp_path, info)
 
@@ -56,17 +64,11 @@ class TestLoadAtlasFromCache:
         assert atlas.atlas == "dk"
 
     def test_data_errors_are_not_swallowed(self, tmp_path):
-        import numpy as np
-        import pandas as pd
-
         from tests.test_atlases import copy_atlas_files
 
-        copy_atlas_files("tracula", tmp_path, "t")
-        df = pd.read_parquet(tmp_path / "t_3d.parquet")
-        df.at[0, "centerline"] = np.arange(7.0)
-        df.to_parquet(tmp_path / "t_3d.parquet")
+        copy_atlas_files("dk", tmp_path, "broken", drop=("context",))
         info = {"files": [{"name": p.name} for p in tmp_path.iterdir()]}
-        with pytest.raises(ValueError, match="n x 3"):
+        with pytest.raises(KeyError, match="context"):
             _load_atlas_from_cache(tmp_path, info)
 
 

@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import json
 import shutil
 
-import numpy as np
 import pandas as pd
 import pytest
 from plotnine import ggplot
@@ -25,16 +23,17 @@ from ggsegpy.atlases import DATA_DIR, load_atlas
 from ggsegpy.registry import _load_atlas_from_cache
 
 
-def copy_atlas_files(src_name, dst_dir, dst_name, atlas_type=None, skip=()):
-    for suffix in ("core.parquet", "2d.parquet", "3d.parquet", "meta.json"):
-        if suffix in skip:
-            continue
-        shutil.copy(DATA_DIR / f"{src_name}_{suffix}", dst_dir / f"{dst_name}_{suffix}")
+def copy_atlas_files(src_name, dst_dir, dst_name, atlas_type=None, drop=()):
+    """Copy a bundled atlas file, optionally retyping it or dropping columns."""
+    import pyarrow.parquet as pq
+
+    table = pq.read_table(DATA_DIR / f"{src_name}.parquet")
+    table = table.drop_columns([c for c in drop if c in table.column_names])
     if atlas_type:
-        meta_path = dst_dir / f"{dst_name}_meta.json"
-        meta = json.loads(meta_path.read_text())
-        meta["type"] = atlas_type
-        meta_path.write_text(json.dumps(meta))
+        metadata = dict(table.schema.metadata)
+        metadata[b"ggseg.type"] = atlas_type.encode()
+        table = table.replace_schema_metadata(metadata)
+    pq.write_table(table, dst_dir / f"{dst_name}.parquet")
 
 
 class TestLoadAtlas:
@@ -59,22 +58,18 @@ class TestLoadAtlas:
         assert len(context) > 0
         assert (context["hemi"] == "midline").all()
 
-    def test_centerlines_are_read_column_major(self):
-        raw = pd.read_parquet(DATA_DIR / "tracula_3d.parquet").iloc[0]["centerline"]
-        n = len(raw) // 3
-        first_point = tracula().data.ggseg3d.iloc[0]["centerline"][0]
-        assert first_point == [raw[0], raw[n], raw[2 * n]]
+    def test_centerlines_are_point_lists(self):
+        import pyarrow.parquet as pq
 
-    def test_ragged_centerline_names_the_label(self, tmp_path):
-        copy_atlas_files("tracula", tmp_path, "t")
-        df = pd.read_parquet(tmp_path / "t_3d.parquet")
-        df.at[0, "centerline"] = np.arange(7.0)
-        df.to_parquet(tmp_path / "t_3d.parquet")
-        with pytest.raises(ValueError, match=df.at[0, "label"]):
-            load_atlas("t", tmp_path)
+        table = pq.read_table(DATA_DIR / "tracula.parquet")
+        label = table.column("label")[0].as_py()
+        first = table.column("centerline")[0].as_py()[0]
+        line = tracula().data.ggseg3d.set_index("label")
+        assert line.loc[label, "centerline"][0] == [first["x"], first["y"], first["z"]]
+        assert len(line.loc[label, "tangents"]) == len(line.loc[label, "centerline"])
 
     def test_2d_only_atlas_loads_and_refuses_3d(self, tmp_path):
-        copy_atlas_files("dk", tmp_path, "flat", skip=("3d.parquet",))
+        copy_atlas_files("dk", tmp_path, "flat", drop=("vertex_indices",))
         atlas = load_atlas("flat", tmp_path)
         assert atlas.data.ggseg3d is None
         assert isinstance(ggplot() + geom_brain(atlas=atlas), ggplot)
@@ -84,7 +79,7 @@ class TestLoadAtlas:
             add_atlas(ggseg3d(atlas=dk()), atlas=atlas)
 
     def test_3d_only_atlas_loads_and_refuses_2d(self, tmp_path):
-        copy_atlas_files("aseg", tmp_path, "solid", skip=("2d.parquet",))
+        copy_atlas_files("aseg", tmp_path, "solid", drop=("geometry",))
         atlas = load_atlas("solid", tmp_path)
         assert atlas.data.ggseg is None
         assert len(ggseg3d(atlas=atlas).data) > 0
@@ -96,9 +91,7 @@ class TestLoadAtlas:
             annotate_brain(atlas=atlas)
 
     def test_core_without_color_gets_default_palette(self, tmp_path):
-        copy_atlas_files("dk", tmp_path, "plain")
-        core = pd.read_parquet(tmp_path / "plain_core.parquet").drop(columns="color")
-        core.to_parquet(tmp_path / "plain_core.parquet")
+        copy_atlas_files("dk", tmp_path, "plain", drop=("color",))
         atlas = load_atlas("plain", tmp_path)
         assert set(atlas.palette.values()) == {"#A9A9A9"}
 
@@ -106,6 +99,19 @@ class TestLoadAtlas:
         atlas = dk()
         atlas.core = atlas.core.drop(columns="display")
         assert atlas_display(atlas) == atlas.core["region"].tolist()
+
+    def test_file_metadata_names_the_atlas_and_type(self):
+        import pyarrow.parquet as pq
+
+        metadata = pq.read_table(DATA_DIR / "suit.parquet").schema.metadata
+        assert metadata[b"ggseg.atlas"] == b"suit"
+        assert metadata[b"ggseg.type"] == b"cerebellar"
+        assert metadata[b"ggseg.schema"] == b"1"
+
+    def test_file_without_ggseg_metadata_is_refused(self, tmp_path):
+        pd.DataFrame({"label": ["x"]}).to_parquet(tmp_path / "old.parquet")
+        with pytest.raises(ValueError, match="predates"):
+            load_atlas("old", tmp_path)
 
     def test_subcortical_faces_are_zero_based_ints(self):
         atlas = load_atlas("aseg", DATA_DIR)
@@ -254,14 +260,12 @@ class TestFlatmapAtlases:
         shutil.copytree(DATA_DIR, fresh)
         assert module.drift(fresh, DATA_DIR) == []
 
-        (fresh / "dk_meta.json").write_text('{"atlas": "dk", "type": "tract"}')
-        (fresh / "suit_nuclei.parquet").unlink()
-        (fresh / "extra_core.parquet").write_bytes(
-            (DATA_DIR / "dk_core.parquet").read_bytes()
-        )
+        copy_atlas_files("dk", fresh, "dk", atlas_type="tract")
+        (fresh / "hippunfold.parquet").unlink()
+        copy_atlas_files("dk", fresh, "extra")
         (fresh / ".DS_Store").write_bytes(b"")
         assert module.drift(fresh, DATA_DIR) == [
-            "dk_meta.json: content differs",
-            "extra_core.parquet: ggseg.formats ships it, ggsegpy does not",
-            "suit_nuclei.parquet: ggsegpy ships it, ggseg.formats does not",
+            "dk.parquet: content differs",
+            "extra.parquet: ggseg.formats ships it, ggsegpy does not",
+            "hippunfold.parquet: ggsegpy ships it, ggseg.formats does not",
         ]
