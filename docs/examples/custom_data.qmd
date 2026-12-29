@@ -13,15 +13,25 @@ warnings.filterwarnings('ignore')
 
 The whole point of brain visualization is showing your own data—cortical thickness, activation maps, effect sizes.
 
+## The atlas you are joining onto
+
+Start from the atlas itself, so you can see which regions your data has to
+match:
+
+```{python}
+from ggsegpy import dk
+
+atlas = dk()
+atlas.plot()
+```
+
 ## The join
 
 Your data needs a column that matches labels in the atlas:
 
 ```{python}
 import pandas as pd
-from ggsegpy import dk, brain_join
-
-atlas = dk()
+from ggsegpy import brain_join
 
 my_data = pd.DataFrame({
     "label": ["lh_precentral", "lh_postcentral", "rh_precentral", "rh_postcentral"],

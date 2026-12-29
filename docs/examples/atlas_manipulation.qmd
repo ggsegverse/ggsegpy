@@ -15,12 +15,19 @@ warnings.filterwarnings('ignore')
 
 ## Inspecting atlas contents
 
-Start by seeing what's in an atlas:
+Start by looking at the atlas you are about to take apart:
 
 ```{python}
-from ggsegpy import dk, atlas_regions, atlas_labels, atlas_views
+from ggsegpy import dk
 
 atlas = dk()
+atlas.plot()
+```
+
+Then ask what is in it:
+
+```{python}
+from ggsegpy import atlas_regions, atlas_labels, atlas_views
 
 print(f"Regions: {len(atlas_regions(atlas))}")
 print(f"Labels: {len(atlas_labels(atlas))}")

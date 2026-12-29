@@ -13,9 +13,21 @@ warnings.filterwarnings('ignore')
 
 The 2D plots use [plotnine](https://plotnine.org/), Python's implementation of ggplot2. If you know ggplot2 from R, you're already home. If you don't, the grammar-of-graphics approach means plots build up from layers—data, aesthetics, geometries, scales, themes.
 
+Before building anything up, it is worth seeing the atlas whole. `.plot()`
+draws every hemisphere and view at once:
+
+```{python}
+from ggsegpy import dk
+
+dk().plot()
+```
+
+The rest of this page builds that same figure from layers, so you can change
+any part of it:
+
 ```{python}
 from plotnine import ggplot
-from ggsegpy import geom_brain, dk
+from ggsegpy import geom_brain
 
 ggplot() + geom_brain(atlas=dk())
 ```

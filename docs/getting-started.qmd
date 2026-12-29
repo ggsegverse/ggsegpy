@@ -36,14 +36,26 @@ These install automatically with pip.
 
 ## First plot
 
-```{python}
-from plotnine import ggplot
-from ggsegpy import geom_brain, dk
+Every atlas can draw itself, which is the quickest way to see what you are
+working with:
 
-ggplot() + geom_brain(atlas=dk())
+```{python}
+from ggsegpy import dk
+
+dk().plot()
 ```
 
 That's the Desikan-Killiany atlas—34 cortical regions per hemisphere. Each color is a brain region. Grey areas are the medial wall, shown for context.
+
+`.plot()` is a shortcut. The same figure built from layers, which is what you
+want as soon as you need to change anything:
+
+```{python}
+from plotnine import ggplot
+from ggsegpy import geom_brain
+
+ggplot() + geom_brain(atlas=dk())
+```
 
 ## Available atlases
 
