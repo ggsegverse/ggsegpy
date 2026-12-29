@@ -64,5 +64,34 @@ jobs:
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
-          file: ./coverage.xml
+          files: ./coverage.xml
           fail_ci_if_error: false
+
+  package:
+    # The wheel is what PyPI users get: build it, check it, and load every
+    # bundled atlas from it in an environment that has no checkout.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build and check
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          twine check dist/*
+
+      - name: Install the wheel and load the bundled atlases
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install --quiet dist/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/clean/bin/python" -c '
+          from ggsegpy import dk, aseg, tracula, suit, hippunfold
+          for atlas in (dk(), aseg(), tracula(), suit(), hippunfold()):
+              assert atlas.data.ggseg is not None and atlas.data.ggseg3d is not None, atlas.atlas
+              print(atlas.atlas, len(atlas.labels), "labels")
+          '
