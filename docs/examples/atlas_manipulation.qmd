@@ -198,19 +198,20 @@ ggplot() + geom_brain(atlas=atlas)
 
 ## Adding metadata
 
-Enrich atlas regions with external data:
+The bundled atlases ship their own metadata columns (`display`, and
+`lobe` for `dk()`). Enrich them with your own by joining on `region`:
 
 ```{python}
 import pandas as pd
 from ggsegpy import atlas_core_add
 
-lobe_data = pd.DataFrame({
+network_data = pd.DataFrame({
     "region": ["precentral", "postcentral", "superiorfrontal", "inferiorparietal"],
-    "lobe": ["frontal", "parietal", "frontal", "parietal"]
+    "network": ["motor", "somatosensory", "default", "default"]
 })
 
-enriched = atlas_core_add(dk(), lobe_data, by="region")
-print(enriched.core[["region", "lobe"]].dropna().head())
+enriched = atlas_core_add(dk(), network_data, by="region")
+print(enriched.core[["region", "display", "lobe", "network"]].dropna().head())
 ```
 
 ## Subclass preservation

@@ -83,7 +83,7 @@ def atlas_regions(atlas: BrainAtlas) -> list[str]:
     --------
     >>> from ggsegpy import dk, atlas_regions
     >>> atlas_regions(dk())[:3]
-    ['banks of superior temporal sulcus', 'caudal anterior cingulate', ...]
+    ['bankssts', 'caudalanteriorcingulate', 'caudalmiddlefrontal']
     """
     regions = atlas.core["region"].dropna().unique().tolist()
     return sorted(regions)
@@ -110,6 +110,30 @@ def atlas_labels(atlas: BrainAtlas) -> list[str]:
     """
     labels = atlas.core["label"].dropna().unique().tolist()
     return sorted(labels)
+
+
+def atlas_display(atlas: BrainAtlas) -> list[str]:
+    """Spelled-out region names, one per core row in row order.
+
+    Parameters
+    ----------
+    atlas
+        Brain atlas object.
+
+    Returns
+    -------
+    list[str]
+        The core ``display`` column; falls back to ``region`` when an
+        atlas has no display names.
+
+    Examples
+    --------
+    >>> from ggsegpy import dk, atlas_display
+    >>> atlas_display(dk())[:2]
+    ['banks of superior temporal sulcus', 'caudal anterior cingulate']
+    """
+    column = "display" if "display" in atlas.core.columns else "region"
+    return atlas.core[column].tolist()
 
 
 def atlas_type(atlas: BrainAtlas) -> str:
@@ -193,10 +217,9 @@ def atlas_sf(atlas: BrainAtlas) -> gpd.GeoDataFrame:
 
     geometry_df = atlas.data.ggseg.copy()
 
-    for col in ["hemi", "region"]:
-        if col in geometry_df.columns:
-            del geometry_df[col]
-
+    geometry_df = geometry_df.drop(
+        columns=atlas.core.columns.difference(["label"]), errors="ignore"
+    )
     result = geometry_df.merge(atlas.core, on="label", how="left")
 
     if atlas.palette:
@@ -779,7 +802,7 @@ def _rebuild_data_without_labels(
     remove_sf: bool = True,
 ) -> AtlasData:
     """Rebuild atlas data container without specified labels."""
-    from ggsegpy.data import CorticalData, SubcorticalData, TractData
+    from ggsegpy.data import CerebellarData, CorticalData, SubcorticalData, TractData
 
     new_ggseg = atlas.data.ggseg
     if remove_sf:
@@ -787,6 +810,13 @@ def _rebuild_data_without_labels(
 
     new_ggseg3d = _filter_dataframe_by_labels(atlas.data.ggseg3d, labels_to_remove)
 
+    if isinstance(atlas.data, CerebellarData):
+        return CerebellarData(
+            ggseg=new_ggseg,
+            ggseg3d=new_ggseg3d,
+            mesh=atlas.data.mesh,
+            nuclei=_filter_dataframe_by_labels(atlas.data.nuclei, labels_to_remove),
+        )
     if isinstance(atlas.data, CorticalData):
         return CorticalData(ggseg=new_ggseg, ggseg3d=new_ggseg3d, mesh=atlas.data.mesh)
     if isinstance(atlas.data, SubcorticalData):
@@ -799,8 +829,15 @@ def _rebuild_data_without_labels(
 
 def _rebuild_atlas_data(atlas: BrainAtlas, new_geometry: gpd.GeoDataFrame) -> AtlasData:
     """Rebuild atlas data container with new sf data."""
-    from ggsegpy.data import CorticalData, SubcorticalData, TractData
+    from ggsegpy.data import CerebellarData, CorticalData, SubcorticalData, TractData
 
+    if isinstance(atlas.data, CerebellarData):
+        return CerebellarData(
+            ggseg=new_geometry,
+            ggseg3d=atlas.data.ggseg3d,
+            mesh=atlas.data.mesh,
+            nuclei=atlas.data.nuclei,
+        )
     if isinstance(atlas.data, CorticalData):
         return CorticalData(
             ggseg=new_geometry, ggseg3d=atlas.data.ggseg3d, mesh=atlas.data.mesh

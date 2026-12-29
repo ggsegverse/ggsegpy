@@ -234,3 +234,14 @@ class TestPipeSyntax:
         fig = ggseg3d(atlas=dk()) | set_opacity(0.5)
         for trace in fig.data:
             assert trace.opacity == 0.5
+
+
+class TestAddAtlasTypes:
+    def test_white_matter_atlas_is_drawn(self, tmp_path):
+        from ggsegpy import add_atlas
+        from ggsegpy.atlases import load_atlas
+        from tests.test_atlases import copy_atlas_files
+
+        copy_atlas_files("aseg", tmp_path, "wm", atlas_type="white_matter")
+        fig = add_atlas(ggseg3d(atlas=dk()), atlas=load_atlas("wm", tmp_path))
+        assert len(fig.data) == 2 + 29

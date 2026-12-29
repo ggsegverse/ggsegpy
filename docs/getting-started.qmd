@@ -47,19 +47,13 @@ That's the Desikan-Killiany atlas—34 cortical regions per hemisphere. Each col
 
 ## Available atlases
 
-Three atlases ship with ggsegpy:
+The same five atlases that ship with R's ggseg.formats ship with ggsegpy:
 
 ```{python}
-from ggsegpy import dk, aseg, tracula
+from ggsegpy import dk, aseg, tracula, suit, hippunfold
 
-# Cortical parcellation
-print(f"dk: {len(dk().labels)} labels")
-
-# Subcortical segmentation
-print(f"aseg: {len(aseg().labels)} labels")
-
-# White matter tracts
-print(f"tracula: {len(tracula().labels)} labels")
+for atlas in (dk(), aseg(), tracula(), suit(), hippunfold()):
+    print(f"{atlas.atlas}: {atlas.type}, {len(atlas.labels)} labels")
 ```
 
 ### Cortical (dk)
@@ -78,6 +72,18 @@ ggplot() + geom_brain(atlas=aseg())
 
 ```{python}
 ggplot() + geom_brain(atlas=tracula())
+```
+
+### Cerebellum (suit) and hippocampus (hippunfold)
+
+Both draw as flatmaps in 2D, and on the SUIT and HippUnfold surfaces in 3D.
+
+```{python}
+ggplot() + geom_brain(atlas=suit())
+```
+
+```{python}
+ggplot() + geom_brain(atlas=hippunfold())
 ```
 
 ## 2D vs 3D
@@ -112,3 +118,4 @@ ggplot(my_data) + geom_brain(atlas=dk(), mapping=aes(fill="value"))
 - [3D Visualization](examples/3d_visualization.qmd) — camera positions, glass brains
 - [Custom Data](examples/custom_data.qmd) — joining strategies, color scales
 - [Atlas Manipulation](examples/atlas_manipulation.qmd) — filter, rename, reorganize regions
+- [Offline Atlases](examples/offline_atlases.qmd) — fetch more atlases and use them without network access

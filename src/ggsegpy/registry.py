@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import time
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.request import urlopen, urlretrieve
-
-import geopandas as gpd
-import pandas as pd
 
 if TYPE_CHECKING:
     from ggsegpy.atlas import BrainAtlas
@@ -15,7 +15,11 @@ if TYPE_CHECKING:
 REGISTRY_URL = (
     "https://api.github.com/repos/ggsegverse/ggsegpy-data/contents/registry.json"
 )
-CACHE_DIR = Path.home() / ".cache" / "ggsegpy"
+CACHE_DIR = (
+    Path(os.environ.get("GGSEGPY_CACHE") or Path.home() / ".cache" / "ggsegpy")
+    .expanduser()
+    .resolve()
+)
 
 
 def list_atlases(refresh: bool = False) -> dict[str, dict]:
@@ -33,15 +37,19 @@ def list_atlases(refresh: bool = False) -> dict[str, dict]:
     }
 
 
-def fetch_atlas(name: str, force: bool = False) -> BrainAtlas:
-    """Fetch an atlas from ggsegpy-data and return as a BrainAtlas object.
+def fetch_atlas(name: str, force: bool = False) -> BrainAtlas | dict[str, BrainAtlas]:
+    """Fetch an atlas package from the ggsegpy-data registry.
+
+    Files are cached under ``~/.cache/ggsegpy`` (or ``$GGSEGPY_CACHE``) and
+    reused offline; see the "Offline atlases" guide.
 
     Args:
         name: Atlas package name (e.g., 'ggsegDKT', 'ggsegSchaefer')
         force: Re-download even if cached
 
     Returns:
-        BrainAtlas object with core, 2D, and 3D data
+        The package's atlas, or a dict keyed by atlas name when the package
+        ships several (e.g. ggsegSchaefer).
     """
     registry = _fetch_registry()
 
@@ -55,19 +63,35 @@ def fetch_atlas(name: str, force: bool = False) -> BrainAtlas:
     if not info.get("exported"):
         raise ValueError(f"Atlas '{name}' has not been exported yet")
 
-    atlas_dir = CACHE_DIR / name / f"v{info['version']}"
+    atlas_dir = CACHE_DIR / _safe_name(name) / f"v{_safe_name(info['version'])}"
     atlas_dir.mkdir(parents=True, exist_ok=True)
 
     for file_info in info.get("files", []):
+        _check_file_entry(file_info)
         file_path = atlas_dir / file_info["name"]
         if (
             force
             or not file_path.exists()
-            or not _verify_sha256(file_path, file_info.get("sha256"))
+            or not _verify_sha256(file_path, file_info["sha256"])
         ):
-            _download_file(file_info["url"], file_path, file_info.get("sha256"))
+            _download_file(file_info["url"], file_path, file_info["sha256"])
 
-    return _load_atlas_from_cache(name, atlas_dir, info)
+    return _load_atlas_from_cache(atlas_dir, info)
+
+
+def _safe_name(name: str) -> str:
+    """Refuse registry-supplied names that would escape the cache directory."""
+    if not name or Path(name).name != name or name in (".", ".."):
+        raise ValueError(f"Unsafe registry file name: {name!r}")
+    return name
+
+
+def _check_file_entry(file_info: dict) -> None:
+    _safe_name(file_info.get("name", ""))
+    if not file_info.get("sha256"):
+        raise ValueError(f"Registry entry {file_info.get('name')!r} has no sha256")
+    if not str(file_info.get("url", "")).startswith("https://"):
+        raise ValueError(f"Registry URL for {file_info['name']!r} is not https")
 
 
 def _fetch_registry(refresh: bool = False) -> dict:
@@ -75,9 +99,7 @@ def _fetch_registry(refresh: bool = False) -> dict:
     cache_path.parent.mkdir(parents=True, exist_ok=True)
 
     if not refresh and cache_path.exists():
-        age_hours = (
-            pd.Timestamp.now() - pd.Timestamp(cache_path.stat().st_mtime, unit="s")
-        ).total_seconds() / 3600
+        age_hours = (time.time() - cache_path.stat().st_mtime) / 3600
         if age_hours < 24:
             with open(cache_path) as f:
                 return json.load(f)
@@ -99,11 +121,11 @@ def _fetch_registry(refresh: bool = False) -> dict:
         raise
 
 
-def _download_file(url: str, path: Path, expected_sha256: str | None = None):
+def _download_file(url: str, path: Path, expected_sha256: str):
     print(f"Downloading {path.name}...")
     urlretrieve(url, path)
 
-    if expected_sha256 and not _verify_sha256(path, expected_sha256):
+    if not _verify_sha256(path, expected_sha256):
         path.unlink()
         raise ValueError(f"SHA256 mismatch for {path.name}")
 
@@ -118,93 +140,33 @@ def _verify_sha256(path: Path, expected: str | None) -> bool:
     return sha256.hexdigest() == expected
 
 
-def _load_atlas_from_cache(name: str, atlas_dir: Path, info: dict) -> BrainAtlas:
-    from ggsegpy.atlas import CorticalAtlas, SubcorticalAtlas
-    from ggsegpy.data import CorticalData, SubcorticalData
+def _load_atlas_from_cache(
+    atlas_dir: Path, info: dict
+) -> BrainAtlas | dict[str, BrainAtlas]:
+    from ggsegpy.atlases import NotAnAtlasFile, UnsupportedAtlasType, load_atlas
 
-    files = {f["name"]: atlas_dir / f["name"] for f in info.get("files", [])}
-
-    atlas_type = "cortical"
-    meta_files = [f for f in files if f.endswith("_meta.json")]
-    if meta_files:
-        with open(files[meta_files[0]]) as f:
-            meta = json.load(f)
-            atlas_type = meta.get("type", "cortical")
-
-    core_files = [f for f in files if "_core.parquet" in f]
-
+    names = [
+        f["name"].removesuffix(".parquet")
+        for f in info.get("files", [])
+        if f["name"].endswith(".parquet")
+    ]
+    if not names:
+        raise ValueError(f"No atlas parquet file among the files in {atlas_dir}")
     atlases = {}
-    for core_file in core_files:
-        atlas_name = core_file.replace("_core.parquet", "")
-        sf_file = f"{atlas_name}_2d.parquet"
-        v3d_file = f"{atlas_name}_3d.parquet"
-
-        core = pd.read_parquet(files[core_file])
-        palette = (
-            dict(zip(core["label"], core["color"])) if "color" in core.columns else {}
+    skipped = []
+    for name in names:
+        try:
+            atlases[name] = load_atlas(name, atlas_dir)
+        except (UnsupportedAtlasType, NotAnAtlasFile) as reason:
+            skipped.append(f"{name}: {reason}")
+            warnings.warn(f"Skipping {name}: {reason}", stacklevel=3)
+    if not atlases:
+        raise ValueError(
+            f"No atlas ggsegpy can read in {atlas_dir}:\n" + "\n".join(skipped)
         )
-
-        ggseg = None
-        if sf_file in files:
-            ggseg = _load_2d_data(files[sf_file], core)
-
-        ggseg3d = None
-        if v3d_file in files:
-            ggseg3d = pd.read_parquet(files[v3d_file])
-            if "vertices_json" in ggseg3d.columns:
-                ggseg3d["vertex_indices"] = ggseg3d["vertices_json"].apply(json.loads)
-                ggseg3d = ggseg3d.drop(columns=["vertices_json"])
-
-        if atlas_type == "cortical":
-            atlases[atlas_name] = CorticalAtlas(
-                atlas=atlas_name,
-                type="cortical",
-                core=core[["hemi", "region", "label"]],
-                data=CorticalData(ggseg=ggseg, ggseg3d=ggseg3d, mesh=None),
-                palette=palette,
-            )
-        else:
-            atlases[atlas_name] = SubcorticalAtlas(
-                atlas=atlas_name,
-                type="subcortical",
-                core=core[["hemi", "region", "label"]],
-                data=SubcorticalData(ggseg=ggseg, ggseg3d=ggseg3d),
-                palette=palette,
-            )
-
     if len(atlases) == 1:
-        return list(atlases.values())[0]
+        return next(iter(atlases.values()))
     return atlases
-
-
-def _load_2d_data(path: Path, core: pd.DataFrame) -> gpd.GeoDataFrame:
-    from shapely import wkt
-
-    df = pd.read_parquet(path)
-    df["geometry"] = df["geometry_wkt"].apply(wkt.loads)
-    df = df.drop(columns=["geometry_wkt"])
-    df = df.merge(core, on="label", how="left")
-
-    hemi_missing = df["hemi"].isna()
-    if hemi_missing.any():
-        labels = df.loc[hemi_missing, "label"]
-        inferred = pd.Series("midline", index=labels.index)
-        inferred[labels.str.startswith("lh_")] = "left"
-        inferred[labels.str.startswith("rh_")] = "right"
-        df.loc[hemi_missing, "hemi"] = inferred
-
-    region_missing = df["region"].isna()
-    if region_missing.any():
-        labels = df.loc[region_missing, "label"]
-        has_prefix = labels.str.startswith(("lh_", "rh_"))
-        inferred = labels.copy()
-        inferred[has_prefix] = labels[has_prefix].str[3:]
-        df.loc[region_missing, "region"] = inferred
-
-    if "color" in df.columns:
-        df["color"] = df["color"].fillna("#A9A9A9")
-
-    return gpd.GeoDataFrame(df, geometry="geometry")
 
 
 def clear_cache(name: str | None = None):
@@ -214,7 +176,7 @@ def clear_cache(name: str | None = None):
         name: Specific atlas to clear, or None to clear all
     """
     if name:
-        atlas_dir = CACHE_DIR / name
+        atlas_dir = CACHE_DIR / _safe_name(name)
         if atlas_dir.exists():
             import shutil
 

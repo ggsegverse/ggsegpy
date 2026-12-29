@@ -69,7 +69,9 @@ def brain_join(
     ... })
     >>> merged = brain_join(data, dk())  # Full brain for each group
     """
-    sf = atlas.data.ggseg.copy()
+    # A 3D-only atlas has no geometry table; its core carries the join keys.
+    table = atlas.data.ggseg if atlas.data.ggseg is not None else atlas.core
+    sf = table.copy()
 
     join_cols = _detect_join_columns(atlas, data, by)
 

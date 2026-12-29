@@ -28,10 +28,20 @@ def validate_core(core: pd.DataFrame) -> list[str]:
     return errors
 
 
-def validate_atlas_type(
-    atlas_type: str,
-) -> Literal["cortical", "subcortical", "tract"]:
-    valid_types = {"cortical", "subcortical", "tract"}
+AtlasType = Literal[
+    "cortical", "subcortical", "white_matter", "tract", "cerebellar", "hippocampal"
+]
+
+
+def validate_atlas_type(atlas_type: str) -> AtlasType:
+    valid_types = {
+        "cortical",
+        "subcortical",
+        "white_matter",
+        "tract",
+        "cerebellar",
+        "hippocampal",
+    }
     if atlas_type not in valid_types:
         raise ValueError(f"atlas type must be one of {valid_types}, got: {atlas_type}")
     return atlas_type  # type: ignore[return-value]
@@ -153,3 +163,17 @@ def is_tract_atlas(x) -> bool:
     from ggsegpy.atlas import TractAtlas
 
     return isinstance(x, TractAtlas) and is_ggseg_atlas(x)
+
+
+def is_cerebellar_atlas(x) -> bool:
+    """Check if object is a valid CerebellarAtlas."""
+    from ggsegpy.atlas import CerebellarAtlas
+
+    return isinstance(x, CerebellarAtlas) and is_ggseg_atlas(x)
+
+
+def is_hippocampal_atlas(x) -> bool:
+    """Check if object is a valid HippocampalAtlas."""
+    from ggsegpy.atlas import HippocampalAtlas
+
+    return isinstance(x, HippocampalAtlas) and is_ggseg_atlas(x)

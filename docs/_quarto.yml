@@ -23,6 +23,8 @@ website:
             href: examples/custom_data.qmd
           - text: Atlas Manipulation
             href: examples/atlas_manipulation.qmd
+          - text: Offline Atlases
+            href: examples/offline_atlases.qmd
       - text: Reference
         href: reference/index.qmd
     right:
@@ -44,6 +46,11 @@ website:
             - reference/dk.qmd
             - reference/aseg.qmd
             - reference/tracula.qmd
+            - reference/suit.qmd
+            - reference/hippunfold.qmd
+            - reference/fetch_atlas.qmd
+            - reference/list_atlases.qmd
+            - reference/clear_cache.qmd
         - section: Atlas Utilities
           contents:
             - reference/atlas_regions.qmd
@@ -92,11 +99,16 @@ quartodoc:
         - geom_brain
         - ggseg3d
     - title: Atlases
-      desc: Built-in brain atlases
+      desc: Built-in brain atlases, and fetching more
       contents:
         - dk
         - aseg
         - tracula
+        - suit
+        - hippunfold
+        - fetch_atlas
+        - list_atlases
+        - clear_cache
     - title: 3D Modifiers
       desc: Functions to modify 3D plots (pipe-style)
       contents:
@@ -115,6 +127,7 @@ quartodoc:
       contents:
         - atlas_regions
         - atlas_labels
+        - atlas_display
         - atlas_views
         - atlas_palette
         - atlas_sf
@@ -144,3 +157,5 @@ quartodoc:
         - CorticalAtlas
         - SubcorticalAtlas
         - TractAtlas
+        - CerebellarAtlas
+        - HippocampalAtlas

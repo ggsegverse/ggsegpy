@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from ggsegpy.data import AtlasData, CorticalData, SubcorticalData, TractData
-from ggsegpy.validation import validate_atlas, validate_atlas_type
+from ggsegpy.data import (
+    AtlasData,
+    CerebellarData,
+    CorticalData,
+    SubcorticalData,
+    TractData,
+)
+from ggsegpy.validation import AtlasType, validate_atlas, validate_atlas_type
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -25,10 +31,12 @@ class BrainAtlas:
     atlas
         Short name for the atlas (e.g., 'dk', 'aseg', 'tracula').
     type
-        Atlas type: 'cortical', 'subcortical', or 'tract'.
+        Atlas type: 'cortical', 'subcortical', 'white_matter' or 'tract'.
     core
-        DataFrame with required columns: hemi, region, label.
-        One row per unique region.
+        DataFrame with required columns: hemi, region, label. ``region`` is
+        the short hemisphere-free key ('bankssts'); the spelled-out name is
+        in ``display``. One row per label; context geometry such as the
+        medial wall has no core row.
     data
         Type-specific data container (CorticalData, SubcorticalData,
         or TractData).
@@ -45,7 +53,7 @@ class BrainAtlas:
     """
 
     atlas: str
-    type: Literal["cortical", "subcortical", "tract"]
+    type: AtlasType
     core: pd.DataFrame
     data: AtlasData
     palette: dict[str, str] = field(default_factory=dict)
@@ -166,11 +174,7 @@ class BrainAtlas:
 
         sf = self.data.ggseg.copy()
 
-        core_cols = ["hemi", "region"]
-        for col in core_cols:
-            if col in sf.columns:
-                del sf[col]
-
+        sf = sf.drop(columns=self.core.columns.difference(["label"]), errors="ignore")
         result = sf.merge(self.core, on="label", how="left")
 
         result["atlas"] = self.atlas
@@ -228,4 +232,24 @@ class TractAtlas(BrainAtlas):
     def __post_init__(self) -> None:
         if not isinstance(self.data, TractData):
             raise TypeError("TractAtlas requires TractData")
+        super().__post_init__()
+
+
+@dataclass
+class CerebellarAtlas(BrainAtlas):
+    data: CerebellarData = field(default=None)  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, CerebellarData):
+            raise TypeError("CerebellarAtlas requires CerebellarData")
+        super().__post_init__()
+
+
+@dataclass
+class HippocampalAtlas(BrainAtlas):
+    data: CorticalData = field(default=None)  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, CorticalData):
+            raise TypeError("HippocampalAtlas requires CorticalData")
         super().__post_init__()

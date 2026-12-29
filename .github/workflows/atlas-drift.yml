@@ -1,0 +1,60 @@
+# The bundled atlases and the surfaces they draw on are exported from
+# ggseg.formats and ggseg.meshes; this re-exports them from the current
+# releases and fails when the two sets differ, so a new or
+# changed atlas in R shows up here as a red check rather than silent drift.
+name: atlas-drift
+
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  pull_request:
+    paths:
+      - src/ggsegpy/atlases/data/**
+      - scripts/**
+      - .github/workflows/atlas-drift.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  atlas-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install pyarrow
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          extra-repositories: https://ggsegverse.r-universe.dev
+          use-public-rspm: true
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgdal-dev libproj-dev libgeos-dev libudunits2-dev
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          # GitHub, not r-universe: pak otherwise resolves CRAN's older
+          # ggseg.formats, which lacks the accessors the exporter uses.
+          packages: |
+            any::arrow
+            any::sf
+            ggsegverse/ggseg.formats
+            ggsegverse/ggseg.meshes
+
+      - name: Export the atlases ggseg.formats bundles
+        env:
+          # shortcut: ggsegpy-data#2 is unmerged, so the exporter only exists
+          # on its branch; drop this env block once it lands on main.
+          GGSEGPY_EXPORT_FUN: https://raw.githubusercontent.com/ggsegverse/ggsegpy-data/s7-accessors/scripts/export_fun.R
+        run: Rscript scripts/rebuild_atlases.R "$RUNNER_TEMP/export"
+
+      - name: Compare with the bundled tables
+        run: python scripts/check_atlas_drift.py "$RUNNER_TEMP/export"
