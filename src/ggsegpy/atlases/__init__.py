@@ -5,6 +5,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ggsegpy.atlas import (
@@ -27,9 +28,14 @@ from ggsegpy.data import (
 
 DATA_DIR = Path(__file__).parent / "data"
 NESTED_COLUMNS = ("geometry", "vertex_indices", "mesh", "centerline", "tangents")
+SCHEMA_VERSION = "1"
 
 
 class UnsupportedAtlasType(ValueError):
+    pass
+
+
+class NotAnAtlasFile(ValueError):
     pass
 
 
@@ -68,11 +74,19 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
         if key.startswith(b"ggseg.")
     }
     if "type" not in meta:
-        raise ValueError(
-            f"{name}.parquet carries no ggseg metadata: this export predates the "
-            "format this ggsegpy reads. It is refreshed when the atlas package "
-            "next releases; until then use an older ggsegpy."
+        raise NotAnAtlasFile(
+            f"{name}.parquet carries no ggseg metadata: either it is not an atlas "
+            "or it predates the format this ggsegpy reads, which an atlas package "
+            "refreshes when it next releases."
         )
+    if meta.get("schema") != SCHEMA_VERSION:
+        raise ValueError(
+            f"{name}.parquet was built against atlas schema {meta.get('schema')!r}; "
+            f"this ggsegpy reads schema {SCHEMA_VERSION}."
+        )
+    missing = {"label", "context"} - set(table.column_names)
+    if missing:
+        raise ValueError(f"{name}.parquet is missing the column(s) {sorted(missing)}")
     atlas_type = meta["type"]
 
     plain = [c for c in table.column_names if c not in NESTED_COLUMNS]
@@ -113,12 +127,12 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
     )
 
 
-def _column(table: pq.Table, name: str) -> list | None:
+def _column(table: pa.Table, name: str) -> list | None:
     return table.column(name).to_pylist() if name in table.column_names else None
 
 
 def _geometry_frame(
-    table: pq.Table, labels: list[str], core: pd.DataFrame
+    table: pa.Table, labels: list[str], core: pd.DataFrame
 ) -> gpd.GeoDataFrame | None:
     from shapely import from_wkb
 
@@ -149,7 +163,7 @@ def _geometry_frame(
     return gpd.GeoDataFrame(df, geometry="geometry")
 
 
-def _vertex_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
+def _vertex_frame(table: pa.Table, labels: list[str]) -> pd.DataFrame | None:
     indices = _column(table, "vertex_indices")
     if indices is None:
         return None
@@ -157,7 +171,7 @@ def _vertex_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
     return pd.DataFrame(rows, columns=["label", "vertex_indices"]) if rows else None
 
 
-def _mesh_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
+def _mesh_frame(table: pa.Table, labels: list[str]) -> pd.DataFrame | None:
     meshes = _column(table, "mesh")
     if meshes is None:
         return None
@@ -173,7 +187,7 @@ def _mesh_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
     return pd.DataFrame(rows, columns=["label", "vertices", "faces"]) if rows else None
 
 
-def _centerline_frame(table: pq.Table, labels: list[str]) -> pd.DataFrame | None:
+def _centerline_frame(table: pa.Table, labels: list[str]) -> pd.DataFrame | None:
     centerlines = _column(table, "centerline")
     if centerlines is None:
         return None

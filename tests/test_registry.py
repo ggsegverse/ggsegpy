@@ -45,13 +45,26 @@ class TestLoadAtlasFromCache:
         with pytest.raises(ValueError, match="No atlas parquet"):
             _load_atlas_from_cache(tmp_path, info)
 
-    def test_old_format_export_raises(self, tmp_path):
+    def test_old_format_export_raises_naming_each_file(self, tmp_path):
         import pandas as pd
 
         pd.DataFrame({"label": ["x"]}).to_parquet(tmp_path / "dk_core.parquet")
         info = {"files": [{"name": "dk_core.parquet"}]}
-        with pytest.raises(ValueError, match="predates"):
-            _load_atlas_from_cache(tmp_path, info)
+        with pytest.warns(UserWarning, match="Skipping dk_core"):
+            with pytest.raises(ValueError, match="dk_core: .*no ggseg metadata"):
+                _load_atlas_from_cache(tmp_path, info)
+
+    def test_stray_parquet_beside_an_atlas_is_skipped(self, tmp_path):
+        import pandas as pd
+
+        from tests.test_atlases import copy_atlas_files
+
+        copy_atlas_files("dk", tmp_path, "dk")
+        pd.DataFrame({"x": [1]}).to_parquet(tmp_path / "notes.parquet")
+        info = {"files": [{"name": p.name} for p in tmp_path.iterdir()]}
+        with pytest.warns(UserWarning, match="Skipping notes"):
+            atlas = _load_atlas_from_cache(tmp_path, info)
+        assert atlas.atlas == "dk"
 
     def test_unsupported_sub_atlas_is_skipped_with_warning(self, tmp_path):
         from tests.test_atlases import copy_atlas_files
@@ -68,7 +81,7 @@ class TestLoadAtlasFromCache:
 
         copy_atlas_files("dk", tmp_path, "broken", drop=("context",))
         info = {"files": [{"name": p.name} for p in tmp_path.iterdir()]}
-        with pytest.raises(KeyError, match="context"):
+        with pytest.raises(ValueError, match="missing the column"):
             _load_atlas_from_cache(tmp_path, info)
 
 

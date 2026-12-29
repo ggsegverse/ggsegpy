@@ -17,7 +17,16 @@ EXPORTED = {".parquet"}
 
 def same_content(a: Path, b: Path) -> bool:
     left, right = pq.read_table(a), pq.read_table(b)
-    return left.equals(right) and left.schema.metadata == right.schema.metadata
+    return left.equals(right) and ggseg_metadata(left) == ggseg_metadata(right)
+
+
+def ggseg_metadata(table) -> dict:
+    """Only the keys this project writes; R's arrow may add writer-specific ones."""
+    return {
+        k: v
+        for k, v in (table.schema.metadata or {}).items()
+        if k.startswith(b"ggseg.")
+    }
 
 
 def drift(fresh: Path, bundled: Path = BUNDLED) -> list[str]:

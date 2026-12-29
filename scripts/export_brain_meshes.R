@@ -6,11 +6,13 @@
 # surface and hemisphere; "both" is a single mesh. Faces are 0-based.
 # scripts/rebuild_atlases.R sources this file and calls export_brain_meshes().
 
+# Faces are rebased to 0. ggseg.meshes declares its base in face_index_base;
+# ggseg.formats documents its surfaces (inflated, SUIT, HippUnfold) as 0-based.
 mesh_row <- function(mesh, hemi, surface) {
-  # ggseg.meshes declares its base; ggseg.formats meshes are 0-based.
+  faces <- as.matrix(mesh$faces)
   base <- attr(mesh, "face_index_base")
-  if (is.null(base)) base <- min(as.matrix(mesh$faces))
-  faces <- as.matrix(mesh$faces) - base
+  if (is.null(base)) base <- 0L
+  faces <- faces - base
   stopifnot(min(faces) >= 0, max(faces) < nrow(mesh$vertices))
   df <- data.frame(hemi = hemi, surface = surface)
   df$vertices_x <- list(mesh$vertices$x)
@@ -40,7 +42,9 @@ export_brain_meshes <- function(out_dir) {
   rows[[length(rows) + 1]] <- mesh_row(ggseg.formats::get_cerebellar_mesh(), "both", "suit")
 
   out_file <- file.path(out_dir, "brain_meshes.parquet")
-  arrow::write_parquet(do.call(rbind, rows), out_file, compression = "zstd")
+  table <- arrow::arrow_table(do.call(rbind, rows))
+  table$metadata$r <- NULL
+  arrow::write_parquet(table, out_file, compression = "zstd")
   cat("    Wrote:", out_file, "(", length(rows), "meshes )\n")
 }
 

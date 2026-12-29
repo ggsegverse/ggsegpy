@@ -46,7 +46,6 @@ jobs:
           packages: |
             any::arrow
             any::sf
-            any::jsonlite
             ggsegverse/ggseg.formats
             ggsegverse/ggseg.meshes
 

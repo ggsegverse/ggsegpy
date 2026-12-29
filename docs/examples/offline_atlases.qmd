@@ -75,6 +75,7 @@ columns for whatever geometry the atlas has:
 
 | Column | Content |
 |--------|---------|
+| `context` | `true` on rows that are backdrop geometry with no core entry (medial wall, outline) |
 | `geometry` | 2D polygons, one per view, as WKB |
 | `vertex_indices` | 0-based vertices on the shared surface mesh (cortical, cerebellar, hippocampal) |
 | `mesh` | the structure's own triangle mesh (subcortical, white matter, cerebellar nuclei) |

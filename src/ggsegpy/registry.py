@@ -143,7 +143,7 @@ def _verify_sha256(path: Path, expected: str | None) -> bool:
 def _load_atlas_from_cache(
     atlas_dir: Path, info: dict
 ) -> BrainAtlas | dict[str, BrainAtlas]:
-    from ggsegpy.atlases import UnsupportedAtlasType, load_atlas
+    from ggsegpy.atlases import NotAnAtlasFile, UnsupportedAtlasType, load_atlas
 
     names = [
         f["name"].removesuffix(".parquet")
@@ -153,13 +153,17 @@ def _load_atlas_from_cache(
     if not names:
         raise ValueError(f"No atlas parquet file among the files in {atlas_dir}")
     atlases = {}
+    skipped = []
     for name in names:
         try:
             atlases[name] = load_atlas(name, atlas_dir)
-        except UnsupportedAtlasType as unsupported:
-            warnings.warn(f"Skipping {name}: {unsupported}", stacklevel=3)
+        except (UnsupportedAtlasType, NotAnAtlasFile) as reason:
+            skipped.append(f"{name}: {reason}")
+            warnings.warn(f"Skipping {name}: {reason}", stacklevel=3)
     if not atlases:
-        raise ValueError(f"No atlas in {atlas_dir} has a type ggsegpy can draw")
+        raise ValueError(
+            f"No atlas ggsegpy can read in {atlas_dir}:\n" + "\n".join(skipped)
+        )
     if len(atlases) == 1:
         return next(iter(atlases.values()))
     return atlases

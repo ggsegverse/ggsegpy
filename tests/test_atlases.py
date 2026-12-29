@@ -64,9 +64,20 @@ class TestLoadAtlas:
         table = pq.read_table(DATA_DIR / "tracula.parquet")
         label = table.column("label")[0].as_py()
         first = table.column("centerline")[0].as_py()[0]
+        tangent = table.column("tangents")[0].as_py()[0]
         line = tracula().data.ggseg3d.set_index("label")
         assert line.loc[label, "centerline"][0] == [first["x"], first["y"], first["z"]]
-        assert len(line.loc[label, "tangents"]) == len(line.loc[label, "centerline"])
+        assert line.loc[label, "tangents"][0] == [
+            tangent["x"],
+            tangent["y"],
+            tangent["z"],
+        ]
+
+    def test_centerlines_without_tangents_load(self, tmp_path):
+        copy_atlas_files("tracula", tmp_path, "t", drop=("tangents",))
+        ggseg3d_df = load_atlas("t", tmp_path).data.ggseg3d
+        assert ggseg3d_df["tangents"].isna().all()
+        assert ggseg3d_df["centerline"].map(len).gt(0).all()
 
     def test_2d_only_atlas_loads_and_refuses_3d(self, tmp_path):
         copy_atlas_files("dk", tmp_path, "flat", drop=("vertex_indices",))
@@ -110,7 +121,7 @@ class TestLoadAtlas:
 
     def test_file_without_ggseg_metadata_is_refused(self, tmp_path):
         pd.DataFrame({"label": ["x"]}).to_parquet(tmp_path / "old.parquet")
-        with pytest.raises(ValueError, match="predates"):
+        with pytest.raises(ValueError, match="no ggseg metadata"):
             load_atlas("old", tmp_path)
 
     def test_subcortical_faces_are_zero_based_ints(self):
@@ -118,6 +129,69 @@ class TestLoadAtlas:
         faces = atlas.data.ggseg3d.iloc[0]["faces"]
         assert min(min(f) for f in faces) == 0
         assert all(isinstance(v, int) for v in faces[0])
+
+    def test_mesh_columns_keep_their_order(self):
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(DATA_DIR / "aseg.parquet")
+        label = table.column("label")[0].as_py()
+        m = table.column("mesh")[0].as_py()
+        row = aseg().data.ggseg3d.set_index("label").loc[label]
+        assert row["vertices"][0] == [m["x"][0], m["y"][0], m["z"][0]]
+        assert row["faces"][0] == [m["i"][0], m["j"][0], m["k"][0]]
+
+    def test_bundled_files_carry_only_ggseg_metadata(self):
+        import pyarrow.parquet as pq
+
+        for path in DATA_DIR.glob("*.parquet"):
+            keys = {k for k in (pq.read_table(path).schema.metadata or {})}
+            assert all(k.startswith(b"ggseg.") for k in keys), path.name
+
+    def test_schema_version_is_checked(self, tmp_path):
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(DATA_DIR / "dk.parquet")
+        metadata = dict(table.schema.metadata)
+        metadata[b"ggseg.schema"] = b"2"
+        pq.write_table(table.replace_schema_metadata(metadata), tmp_path / "v2.parquet")
+        with pytest.raises(ValueError, match="schema '2'"):
+            load_atlas("v2", tmp_path)
+
+    def test_missing_required_column_is_named(self, tmp_path):
+        copy_atlas_files("dk", tmp_path, "broken", drop=("context",))
+        with pytest.raises(ValueError, match="context"):
+            load_atlas("broken", tmp_path)
+
+    def test_atlas_name_falls_back_to_the_file_name(self, tmp_path):
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(DATA_DIR / "dk.parquet")
+        pq.write_table(
+            table.replace_schema_metadata(
+                {b"ggseg.type": b"cortical", b"ggseg.schema": b"1"}
+            ),
+            tmp_path / "renamed.parquet",
+        )
+        assert load_atlas("renamed", tmp_path).atlas == "renamed"
+
+    def test_all_null_nested_column_reads_as_absent(self, tmp_path):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        table = pq.read_table(DATA_DIR / "dk.parquet")
+        index = table.column_names.index("vertex_indices")
+        nulls = pa.nulls(table.num_rows, pa.list_(pa.int32()))
+        pq.write_table(
+            table.set_column(index, "vertex_indices", nulls), tmp_path / "nv.parquet"
+        )
+        assert load_atlas("nv", tmp_path).data.ggseg3d is None
+
+    @pytest.mark.parametrize(
+        ("source", "column"), [("aseg", "mesh"), ("tracula", "centerline")]
+    )
+    def test_absent_3d_column_reads_as_absent(self, tmp_path, source, column):
+        copy_atlas_files(source, tmp_path, "flat", drop=(column,))
+        assert load_atlas("flat", tmp_path).data.ggseg3d is None
 
     def test_white_matter_loads_as_subcortical(self, tmp_path):
         copy_atlas_files("aseg", tmp_path, "wm", atlas_type="white_matter")
