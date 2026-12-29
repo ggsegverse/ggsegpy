@@ -3,7 +3,7 @@
 
 Usage: check_atlas_drift.py <fresh_export_dir> [bundled_dir]
 Exits 1 and lists every file that is missing on either side or whose
-content differs. brain_meshes.parquet is not an atlas and is skipped.
+content differs, brain_meshes.parquet included.
 """
 
 import sys
@@ -12,7 +12,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 BUNDLED = Path(__file__).resolve().parent.parent / "src/ggsegpy/atlases/data"
-NOT_ATLAS = {"brain_meshes.parquet", ".gitkeep"}
+NOT_ATLAS = {".gitkeep"}
 
 
 def same_content(a: Path, b: Path) -> bool:

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from ggsegpy.data import HemiMesh
 from ggsegpy.join import brain_join
 
 if TYPE_CHECKING:
@@ -87,7 +88,13 @@ def _register_dispatch_methods():
     and TractAtlas handlers. This is done in a function to avoid
     circular imports.
     """
-    from ggsegpy.atlas import CorticalAtlas, SubcorticalAtlas, TractAtlas
+    from ggsegpy.atlas import (
+        CerebellarAtlas,
+        CorticalAtlas,
+        HippocampalAtlas,
+        SubcorticalAtlas,
+        TractAtlas,
+    )
 
     @add_brain_meshes.register(CorticalAtlas)
     def _add_cortical(
@@ -167,6 +174,79 @@ def _register_dispatch_methods():
             na_color=na_color,
             na_alpha=na_alpha,
         )
+
+    @add_brain_meshes.register(HippocampalAtlas)
+    def _add_hippocampal(
+        atlas: HippocampalAtlas,
+        fig: go.Figure,
+        data: pd.DataFrame | None,
+        color: str | None,
+        label_by: str,
+        text_by: str | None,
+        palette: dict[str, str],
+        na_color: str,
+        na_alpha: float,
+        surface: str = "inflated",
+    ) -> None:
+        # The HippUnfold meshes sit at their MNI positions; no hemisphere shift.
+        _add_cortical_surfaces(
+            fig=fig,
+            atlas=atlas,
+            data=data,
+            color=color,
+            label_by=label_by,
+            text_by=text_by,
+            palette=palette,
+            na_color=na_color,
+            na_alpha=na_alpha,
+            surface="hippunfold",
+            shift_hemispheres=False,
+        )
+
+    @add_brain_meshes.register(CerebellarAtlas)
+    def _add_cerebellar(
+        atlas: CerebellarAtlas,
+        fig: go.Figure,
+        data: pd.DataFrame | None,
+        color: str | None,
+        label_by: str,
+        text_by: str | None,
+        palette: dict[str, str],
+        na_color: str,
+        na_alpha: float,
+        surface: str = "inflated",
+    ) -> None:
+        suit = atlas.data.mesh.get("suit") if atlas.data.mesh else None
+        if suit is None or suit.whole is None or atlas.data.ggseg3d is None:
+            return
+        fig.add_trace(
+            _vertex_coloured_mesh(
+                suit.whole,
+                atlas.core["label"],
+                atlas.data.ggseg3d,
+                data=data,
+                color=color,
+                palette=palette,
+                na_color=na_color,
+                name="cerebellum",
+                # Deep nuclei sit inside; the surface is see-through, as in ggseg3d.
+                opacity=0.3 if atlas.data.nuclei is not None else 1.0,
+            )
+        )
+        if atlas.data.nuclei is not None:
+            _add_subcortical_meshes(
+                fig=fig,
+                atlas=atlas,
+                data=data,
+                color=color,
+                label_by=label_by,
+                text_by=text_by,
+                palette=palette,
+                na_color=na_color,
+                na_alpha=na_alpha,
+                meshes_df=atlas.data.nuclei,
+                shift_hemispheres=False,
+            )
 
 
 _register_dispatch_methods()
@@ -295,6 +375,61 @@ def _position_hemisphere(x: list[float], hemisphere: str) -> list[float]:
     return x
 
 
+def _vertex_coloured_mesh(
+    hemi_mesh: HemiMesh,
+    labels: pd.Series,
+    ggseg3d_df: pd.DataFrame,
+    data: pd.DataFrame | None,
+    color: str | None,
+    palette: dict[str, str],
+    na_color: str,
+    name: str,
+    x_shift_hemi: str | None = None,
+    opacity: float = 1.0,
+) -> go.Mesh3d:
+    """One surface mesh coloured per vertex from the labels' vertex indices."""
+    vertices = hemi_mesh.vertices
+    faces = hemi_mesh.faces
+    n_vertices = len(vertices)
+    vertex_colors = np.array([na_color] * n_vertices, dtype=object)
+    ggseg3d_indexed = ggseg3d_df.set_index("label")
+
+    for label in labels:
+        if label not in ggseg3d_indexed.index:
+            continue
+        vertex_indices = ggseg3d_indexed.loc[label, "vertex_indices"]
+        if vertex_indices is None or len(vertex_indices) == 0:
+            continue
+        region_color = _get_region_color(
+            label=label,
+            data=data,
+            color_col=color,
+            palette=palette,
+            na_color=na_color,
+        )
+        indices = np.asarray(vertex_indices)
+        valid_mask = (indices >= 0) & (indices < n_vertices)
+        vertex_colors[indices[valid_mask]] = region_color
+
+    x = vertices["x"].tolist()
+    if x_shift_hemi is not None:
+        x = _position_hemisphere(x, x_shift_hemi)
+
+    return go.Mesh3d(
+        x=x,
+        y=vertices["y"].tolist(),
+        z=vertices["z"].tolist(),
+        i=faces["i"].tolist(),
+        j=faces["j"].tolist(),
+        k=faces["k"].tolist(),
+        vertexcolor=vertex_colors.tolist(),
+        opacity=opacity,
+        name=name,
+        hoverinfo="skip",
+        showlegend=False,
+    )
+
+
 def _add_cortical_surfaces(
     fig: go.Figure,
     atlas: BrainAtlas,
@@ -306,12 +441,13 @@ def _add_cortical_surfaces(
     na_color: str,
     na_alpha: float,
     surface: str = "inflated",
+    shift_hemispheres: bool = True,
 ) -> None:
     ggseg3d_df = atlas.data.ggseg3d
     meshes = atlas.data.mesh
     core = atlas.core
 
-    if meshes is None:
+    if meshes is None or ggseg3d_df is None:
         return
 
     surface_mesh = meshes.get(surface)
@@ -320,58 +456,22 @@ def _add_cortical_surfaces(
     if surface_mesh is None:
         return
 
-    hemis_to_render = core["hemi"].unique()
-
-    for hemi in hemis_to_render:
+    for hemi in core["hemi"].unique():
         hemi_mesh = surface_mesh.lh if hemi == "left" else surface_mesh.rh
-
-        vertices = hemi_mesh.vertices.copy()
-        faces = hemi_mesh.faces
-
-        n_vertices = len(vertices)
-        vertex_colors = np.array([na_color] * n_vertices, dtype=object)
-
-        hemi_core = core[core["hemi"] == hemi]
-        ggseg3d_indexed = ggseg3d_df.set_index("label")
-
-        for label in hemi_core["label"]:
-            if label not in ggseg3d_indexed.index:
-                continue
-
-            vertex_indices = ggseg3d_indexed.loc[label, "vertex_indices"]
-            if vertex_indices is None or len(vertex_indices) == 0:
-                continue
-
-            region_color = _get_region_color(
-                label=label,
+        if hemi_mesh is None:
+            continue
+        fig.add_trace(
+            _vertex_coloured_mesh(
+                hemi_mesh,
+                core.loc[core["hemi"] == hemi, "label"],
+                ggseg3d_df,
                 data=data,
-                color_col=color,
+                color=color,
                 palette=palette,
                 na_color=na_color,
-            )
-
-            indices = np.asarray(vertex_indices)
-            valid_mask = (indices >= 0) & (indices < n_vertices)
-            vertex_colors[indices[valid_mask]] = region_color
-
-        vertex_colors = vertex_colors.tolist()
-
-        # Position hemisphere so left and right don't overlap
-        x_positioned = _position_hemisphere(vertices["x"].tolist(), hemi)
-
-        fig.add_trace(
-            go.Mesh3d(
-                x=x_positioned,
-                y=vertices["y"].tolist(),
-                z=vertices["z"].tolist(),
-                i=faces["i"].tolist(),
-                j=faces["j"].tolist(),
-                k=faces["k"].tolist(),
-                vertexcolor=vertex_colors,
-                opacity=1.0,
                 name=f"{hemi} hemisphere",
-                hoverinfo="skip",
-                showlegend=False,
+                # Shift inflated hemispheres apart so they do not overlap
+                x_shift_hemi=hemi if shift_hemispheres else None,
             )
         )
 
@@ -386,8 +486,10 @@ def _add_subcortical_meshes(
     palette: dict[str, str],
     na_color: str,
     na_alpha: float,
+    meshes_df: pd.DataFrame | None = None,
+    shift_hemispheres: bool = True,
 ) -> None:
-    ggseg3d_df = atlas.data.ggseg3d
+    ggseg3d_df = meshes_df if meshes_df is not None else atlas.data.ggseg3d
     core = atlas.core
 
     for _, region_row in core.iterrows():
@@ -416,9 +518,9 @@ def _add_subcortical_meshes(
         x, y, z = verts_arr[:, 0], verts_arr[:, 1], verts_arr[:, 2]
         i, j, k = faces_arr[:, 0], faces_arr[:, 1], faces_arr[:, 2]
 
-        # Position based on hemisphere
-        hemi = region_row.get("hemi", "midline")
-        x = _position_hemisphere(x.tolist(), hemi)
+        x = x.tolist()
+        if shift_hemispheres:
+            x = _position_hemisphere(x, region_row.get("hemi", "midline"))
 
         hover_label = region_row.get(label_by, label)
         hover_text = str(hover_label)
@@ -479,9 +581,7 @@ def _add_tract_lines(
         pts = np.asarray(centerline)
         x, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
 
-        # Position based on hemisphere
-        hemi = region_row.get("hemi", "midline")
-        x = _position_hemisphere(x.tolist(), hemi)
+        x = _position_hemisphere(x.tolist(), region_row.get("hemi", "midline"))
         y, z = y.tolist(), z.tolist()
 
         hover_label = region_row.get(label_by, label)

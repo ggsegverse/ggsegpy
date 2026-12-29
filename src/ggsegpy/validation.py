@@ -162,3 +162,17 @@ def is_tract_atlas(x) -> bool:
     from ggsegpy.atlas import TractAtlas
 
     return isinstance(x, TractAtlas) and is_ggseg_atlas(x)
+
+
+def is_cerebellar_atlas(x) -> bool:
+    """Check if object is a valid CerebellarAtlas."""
+    from ggsegpy.atlas import CerebellarAtlas
+
+    return isinstance(x, CerebellarAtlas) and is_ggseg_atlas(x)
+
+
+def is_hippocampal_atlas(x) -> bool:
+    """Check if object is a valid HippocampalAtlas."""
+    from ggsegpy.atlas import HippocampalAtlas
+
+    return isinstance(x, HippocampalAtlas) and is_ggseg_atlas(x)

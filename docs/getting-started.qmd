@@ -76,7 +76,7 @@ ggplot() + geom_brain(atlas=tracula())
 
 ### Cerebellum (suit) and hippocampus (hippunfold)
 
-Both are flatmaps, drawn in 2D only for now.
+Both draw as flatmaps in 2D, and on the SUIT and HippUnfold surfaces in 3D.
 
 ```{python}
 ggplot() + geom_brain(atlas=suit())
@@ -88,7 +88,7 @@ ggplot() + geom_brain(atlas=hippunfold())
 
 ## 2D vs 3D
 
-The cortical, subcortical and tract atlases also work in 3D. Use `ggseg3d()` for interactive 3D:
+Every atlas works in both 2D and 3D. Use `ggseg3d()` for interactive 3D:
 
 ```{python}
 from ggsegpy import ggseg3d

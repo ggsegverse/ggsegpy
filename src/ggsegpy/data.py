@@ -17,8 +17,9 @@ class HemiMesh:
 
 @dataclass
 class SurfaceMesh:
-    lh: HemiMesh
-    rh: HemiMesh
+    lh: HemiMesh | None = None
+    rh: HemiMesh | None = None
+    whole: HemiMesh | None = None
 
 
 @dataclass
@@ -52,6 +53,19 @@ class CorticalData:
 
 
 @dataclass
+class CerebellarData:
+    ggseg: gpd.GeoDataFrame | None
+    ggseg3d: pd.DataFrame | None
+    mesh: BrainMeshes | None = None
+    nuclei: pd.DataFrame | None = None
+
+    def __post_init__(self) -> None:
+        _require_columns(self.ggseg, {"label", "hemi", "region", "geometry"}, "ggseg")
+        _require_columns(self.ggseg3d, {"label", "vertex_indices"}, "ggseg3d")
+        _require_columns(self.nuclei, {"label", "vertices", "faces"}, "nuclei")
+
+
+@dataclass
 class SubcorticalData:
     ggseg: gpd.GeoDataFrame | None
     ggseg3d: pd.DataFrame | None
@@ -69,4 +83,4 @@ class TractData:
         _require_columns(self.ggseg3d, {"label", "centerline"}, "ggseg3d")
 
 
-AtlasData = CorticalData | SubcorticalData | TractData
+AtlasData = CorticalData | CerebellarData | SubcorticalData | TractData

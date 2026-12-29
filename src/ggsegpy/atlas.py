@@ -5,7 +5,13 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from ggsegpy.data import AtlasData, CorticalData, SubcorticalData, TractData
+from ggsegpy.data import (
+    AtlasData,
+    CerebellarData,
+    CorticalData,
+    SubcorticalData,
+    TractData,
+)
 from ggsegpy.validation import validate_atlas, validate_atlas_type
 
 if TYPE_CHECKING:
@@ -226,4 +232,24 @@ class TractAtlas(BrainAtlas):
     def __post_init__(self) -> None:
         if not isinstance(self.data, TractData):
             raise TypeError("TractAtlas requires TractData")
+        super().__post_init__()
+
+
+@dataclass
+class CerebellarAtlas(BrainAtlas):
+    data: CerebellarData = field(default=None)  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, CerebellarData):
+            raise TypeError("CerebellarAtlas requires CerebellarData")
+        super().__post_init__()
+
+
+@dataclass
+class HippocampalAtlas(BrainAtlas):
+    data: CorticalData = field(default=None)  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.data, CorticalData):
+            raise TypeError("HippocampalAtlas requires CorticalData")
         super().__post_init__()

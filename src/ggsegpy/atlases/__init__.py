@@ -7,9 +7,17 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from ggsegpy.atlas import BrainAtlas, CorticalAtlas, SubcorticalAtlas, TractAtlas
+from ggsegpy.atlas import (
+    BrainAtlas,
+    CerebellarAtlas,
+    CorticalAtlas,
+    HippocampalAtlas,
+    SubcorticalAtlas,
+    TractAtlas,
+)
 from ggsegpy.data import (
     BrainMeshes,
+    CerebellarData,
     CorticalData,
     HemiMesh,
     SubcorticalData,
@@ -36,11 +44,11 @@ def tracula() -> TractAtlas:
     return load_atlas("tracula", DATA_DIR)
 
 
-def suit() -> BrainAtlas:
+def suit() -> CerebellarAtlas:
     return load_atlas("suit", DATA_DIR)
 
 
-def hippunfold() -> BrainAtlas:
+def hippunfold() -> HippocampalAtlas:
     return load_atlas("hippunfold", DATA_DIR)
 
 
@@ -48,8 +56,9 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
     """Build an atlas from the parquet tables ggsegpy-data's exporter writes.
 
     Expects ``{name}_core.parquet`` and ``{name}_meta.json`` in ``data_dir``;
-    ``{name}_2d.parquet`` and ``{name}_3d.parquet`` are read when present,
-    so an atlas may be 2D-only or 3D-only.
+    ``{name}_2d.parquet``, ``{name}_3d.parquet`` and, for a cerebellar atlas,
+    ``{name}_nuclei.parquet`` are read when present, so an atlas may be
+    2D-only or 3D-only.
     """
     with open(data_dir / f"{name}_meta.json") as f:
         meta = json.load(f)
@@ -90,13 +99,29 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
             data=TractData(ggseg=ggseg, ggseg3d=_load_centerlines(path_3d)),
             palette=palette,
         )
-    if atlas_type in ("cerebellar", "hippocampal"):
-        # Drawn in 2D only: ggsegpy ships no SUIT or HippUnfold meshes yet.
-        return BrainAtlas(
+    if atlas_type == "cerebellar":
+        return CerebellarAtlas(
             atlas=meta["atlas"],
             type=atlas_type,
             core=core,
-            data=CorticalData(ggseg=ggseg, ggseg3d=None),
+            data=CerebellarData(
+                ggseg=ggseg,
+                ggseg3d=pd.read_parquet(path_3d) if path_3d.exists() else None,
+                mesh=_load_brain_meshes(),
+                nuclei=_load_meshes(data_dir / f"{name}_nuclei.parquet"),
+            ),
+            palette=palette,
+        )
+    if atlas_type == "hippocampal":
+        return HippocampalAtlas(
+            atlas=meta["atlas"],
+            type=atlas_type,
+            core=core,
+            data=CorticalData(
+                ggseg=ggseg,
+                ggseg3d=pd.read_parquet(path_3d) if path_3d.exists() else None,
+                mesh=_load_brain_meshes(),
+            ),
             palette=palette,
         )
     raise UnsupportedAtlasType(
@@ -154,15 +179,10 @@ def _load_brain_meshes() -> BrainMeshes | None:
         )
         return HemiMesh(vertices=verts, faces=faces)
 
-    surfaces = {}
-    for surface_name in df["surface"].unique():
-        surface_df = df[df["surface"] == surface_name]
-        lh_row = surface_df[surface_df["hemi"] == "lh"].iloc[0]
-        rh_row = surface_df[surface_df["hemi"] == "rh"].iloc[0]
-        surfaces[surface_name] = SurfaceMesh(
-            lh=make_hemi_mesh(lh_row),
-            rh=make_hemi_mesh(rh_row),
-        )
+    surfaces = {name: SurfaceMesh() for name in df["surface"].unique()}
+    for _, row in df.iterrows():
+        slot = {"lh": "lh", "rh": "rh", "both": "whole"}[row["hemi"]]
+        setattr(surfaces[row["surface"]], slot, make_hemi_mesh(row))
 
     return BrainMeshes(surfaces=surfaces)
 

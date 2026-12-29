@@ -143,13 +143,46 @@ class TestLoadAtlasFromCache:
 
 class TestFlatmapAtlases:
     @pytest.mark.parametrize("accessor", [suit, hippunfold])
-    def test_loads_and_draws_in_2d_only(self, accessor):
-        atlas = accessor()
-        assert atlas.type in ("cerebellar", "hippocampal")
-        assert atlas.data.ggseg3d is None
-        assert isinstance(ggplot() + geom_brain(atlas=atlas), ggplot)
-        with pytest.raises(ValueError, match="no 3D"):
-            ggseg3d(atlas=atlas)
+    def test_draws_in_2d(self, accessor):
+        assert isinstance(ggplot() + geom_brain(atlas=accessor()), ggplot)
+
+    def test_suit_draws_surface_and_nuclei_on_the_suit_mesh(self):
+        atlas = suit()
+        mesh = atlas.data.mesh.get("suit").whole
+        n_vertices = len(mesh.vertices)
+        assert all(
+            0 <= min(v) and max(v) < n_vertices
+            for v in atlas.data.ggseg3d["vertex_indices"]
+        )
+        assert int(mesh.faces.min().min()) == 0
+        fig = ggseg3d(atlas=atlas)
+        assert fig.data[0].name == "cerebellum" and fig.data[0].opacity == 0.3
+        assert len(fig.data) == 1 + len(atlas.data.nuclei)
+        assert set(atlas.data.nuclei["label"]) <= set(atlas.labels)
+
+    def test_hippunfold_draws_one_hemisphere_mesh_each_at_mni_position(self):
+        atlas = hippunfold()
+        hipp = atlas.data.mesh.get("hippunfold")
+        assert len(hipp.lh.vertices) == len(
+            atlas.data.ggseg3d["vertex_indices"]
+            .map(max)
+            .pipe(lambda m: range(m.max() + 1))
+        )
+        fig = ggseg3d(atlas=atlas)
+        assert [t.name for t in fig.data] == ["left hemisphere", "right hemisphere"]
+        assert max(fig.data[0].x) < 0 < min(fig.data[1].x)
+
+    def test_bundled_meshes_cover_every_surface(self):
+        meshes = dk().data.mesh
+        assert set(meshes.available_surfaces) == {
+            "inflated",
+            "pial",
+            "white",
+            "semi_inflated",
+            "suit",
+            "hippunfold",
+        }
+        assert meshes.get("suit").lh is None and meshes.get("suit").whole is not None
 
     def test_bundled_set_matches_ggseg_formats(self):
         import importlib.util

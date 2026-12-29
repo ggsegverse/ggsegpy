@@ -1,5 +1,6 @@
-# The bundled atlases are exported from ggseg.formats; this re-exports them
-# from the current release and fails when the two sets differ, so a new or
+# The bundled atlases and the surfaces they draw on are exported from
+# ggseg.formats and ggseg.meshes; this re-exports them from the current
+# releases and fails when the two sets differ, so a new or
 # changed atlas in R shows up here as a red check rather than silent drift.
 name: atlas-drift
 
@@ -40,11 +41,14 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          # GitHub, not r-universe: pak otherwise resolves CRAN's older
+          # ggseg.formats, which lacks the accessors the exporter uses.
           packages: |
             any::arrow
             any::sf
             any::jsonlite
-            any::ggseg.formats
+            ggsegverse/ggseg.formats
+            ggsegverse/ggseg.meshes
 
       - name: Export the atlases ggseg.formats bundles
         env:

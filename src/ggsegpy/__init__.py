@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from ggsegpy.atlas import (
     BrainAtlas,
+    CerebellarAtlas,
     CorticalAtlas,
+    HippocampalAtlas,
     SubcorticalAtlas,
     TractAtlas,
 )
@@ -39,6 +41,7 @@ from ggsegpy.atlases import aseg, dk, hippunfold, suit, tracula
 from ggsegpy.data import (
     AtlasData,
     BrainMeshes,
+    CerebellarData,
     CorticalData,
     SubcorticalData,
     SurfaceMesh,
@@ -77,8 +80,10 @@ from ggsegpy.themes import (
     theme_darkbrain,
 )
 from ggsegpy.validation import (
+    is_cerebellar_atlas,
     is_cortical_atlas,
     is_ggseg_atlas,
+    is_hippocampal_atlas,
     is_subcortical_atlas,
     is_tract_atlas,
 )
@@ -117,6 +122,8 @@ __all__ = [
     "clear_cache",
     "BrainFigure",
     "BrainMeshes",
+    "CerebellarAtlas",
+    "CerebellarData",
     "CorticalAtlas",
     "CorticalData",
     "dk",
@@ -125,7 +132,10 @@ __all__ = [
     "geom_brain",
     "ggseg3d",
     "hippunfold",
+    "HippocampalAtlas",
+    "is_cerebellar_atlas",
     "is_cortical_atlas",
+    "is_hippocampal_atlas",
     "is_ggseg_atlas",
     "is_subcortical_atlas",
     "is_tract_atlas",
