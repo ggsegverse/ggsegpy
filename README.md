@@ -1,6 +1,6 @@
 
 
-# ggsegpy
+# ggsegpy <img src="man/figures/logo.png" align="right" height="139" alt="ggsegpy logo" />
 
 Brain atlas visualization in Python — port of the R
 [ggseg](https://ggseg.github.io/ggseg/) ecosystem.
