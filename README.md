@@ -19,14 +19,28 @@ pip install git+https://github.com/ggsegverse/ggsegpy.git
 
 ## 2D Visualization
 
+Every atlas can draw itself, which is the quickest way to see one:
+
+``` python
+from ggsegpy import dk
+
+dk().plot()
+```
+
+<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-2-output-1.png"
+width="525" height="375" />
+
+**Built from layers**, which is what you want as soon as you need to
+change something:
+
 ``` python
 from plotnine import ggplot, aes
-from ggsegpy import geom_brain, dk
+from ggsegpy import geom_brain
 
 ggplot() + geom_brain(atlas=dk())
 ```
 
-<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-2-output-1.png"
+<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-3-output-1.png"
 width="525" height="375" />
 
 **With custom data:**
@@ -35,14 +49,14 @@ width="525" height="375" />
 import pandas as pd
 
 data = pd.DataFrame({
-    "region": ["precentral", "postcentral", "superior frontal", "inferior parietal"],
+    "region": ["precentral", "postcentral", "superiorfrontal", "inferiorparietal"],
     "value": [0.9, 0.7, 0.5, 0.3]
 })
 
 ggplot(data) + geom_brain(atlas=dk(), mapping=aes(fill="value"))
 ```
 
-<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-3-output-1.png"
+<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-4-output-1.png"
 width="525" height="375" />
 
 ### Subcortical atlas
@@ -53,7 +67,7 @@ from ggsegpy import aseg
 ggplot() + geom_brain(atlas=aseg())
 ```
 
-<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-4-output-1.png"
+<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-5-output-1.png"
 width="525" height="375" />
 
 ## 3D Visualization
@@ -89,7 +103,7 @@ frontal = atlas_view_keep(frontal, "lateral")
 ggplot() + geom_brain(atlas=frontal)
 ```
 
-<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-7-output-1.png"
+<img src="https://raw.githubusercontent.com/ggsegverse/ggsegpy/main/README_files/figure-commonmark/cell-8-output-1.png"
 width="525" height="375" />
 
 ``` python
@@ -100,15 +114,21 @@ renamed = atlas_region_rename(dk(), "superior", "sup.")
 print([r for r in atlas_regions(renamed) if "sup." in r][:3])
 ```
 
-    ['banks of sup. temporal sulcus', 'sup. frontal', 'sup. parietal']
+    ['sup.frontal', 'sup.parietal', 'sup.temporal']
 
 ## Available Atlases
 
-| Atlas       | Type         | Description                         |
-|-------------|--------------|-------------------------------------|
-| `dk()`      | Cortical     | Desikan-Killiany parcellation       |
-| `aseg()`    | Subcortical  | FreeSurfer subcortical segmentation |
-| `tracula()` | White matter | TRACULA tract atlas                 |
+| Atlas          | Type         | Description                             |
+|----------------|--------------|-----------------------------------------|
+| `dk()`         | Cortical     | Desikan-Killiany parcellation           |
+| `aseg()`       | Subcortical  | FreeSurfer subcortical segmentation     |
+| `tracula()`    | White matter | TRACULA tract atlas                     |
+| `suit()`       | Cerebellar   | SUIT cerebellar lobules and deep nuclei |
+| `hippunfold()` | Hippocampal  | HippUnfold hippocampal subfields        |
+
+The same five atlases, and the surfaces they draw on, ship with R’s
+ggseg.formats and ggseg.meshes; a weekly check re-exports them and fails
+if the sets differ.
 
 ## Features
 
