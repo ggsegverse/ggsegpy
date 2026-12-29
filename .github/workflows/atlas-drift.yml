@@ -47,6 +47,10 @@ jobs:
             any::ggseg.formats
 
       - name: Export the atlases ggseg.formats bundles
+        env:
+          # shortcut: ggsegpy-data#2 is unmerged, so the exporter only exists
+          # on its branch; drop this env block once it lands on main.
+          GGSEGPY_EXPORT_FUN: https://raw.githubusercontent.com/ggsegverse/ggsegpy-data/s7-accessors/scripts/export_fun.R
         run: Rscript scripts/rebuild_atlases.R "$RUNNER_TEMP/export"
 
       - name: Compare with the bundled tables
