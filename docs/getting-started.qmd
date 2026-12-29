@@ -112,3 +112,4 @@ ggplot(my_data) + geom_brain(atlas=dk(), mapping=aes(fill="value"))
 - [3D Visualization](examples/3d_visualization.qmd) — camera positions, glass brains
 - [Custom Data](examples/custom_data.qmd) — joining strategies, color scales
 - [Atlas Manipulation](examples/atlas_manipulation.qmd) — filter, rename, reorganize regions
+- [Offline Atlases](examples/offline_atlases.qmd) — fetch more atlases and use them without network access

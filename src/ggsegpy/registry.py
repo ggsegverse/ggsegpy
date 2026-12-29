@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 import warnings
 from pathlib import Path
@@ -14,7 +15,7 @@ if TYPE_CHECKING:
 REGISTRY_URL = (
     "https://api.github.com/repos/ggsegverse/ggsegpy-data/contents/registry.json"
 )
-CACHE_DIR = Path.home() / ".cache" / "ggsegpy"
+CACHE_DIR = Path(os.environ.get("GGSEGPY_CACHE", Path.home() / ".cache" / "ggsegpy"))
 
 
 def list_atlases(refresh: bool = False) -> dict[str, dict]:
@@ -34,6 +35,9 @@ def list_atlases(refresh: bool = False) -> dict[str, dict]:
 
 def fetch_atlas(name: str, force: bool = False) -> BrainAtlas | dict[str, BrainAtlas]:
     """Fetch an atlas package from the ggsegpy-data registry.
+
+    Files are cached under ``~/.cache/ggsegpy`` (or ``$GGSEGPY_CACHE``) and
+    reused offline; see the "Offline atlases" guide.
 
     Args:
         name: Atlas package name (e.g., 'ggsegDKT', 'ggsegSchaefer')

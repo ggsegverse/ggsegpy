@@ -66,3 +66,16 @@ class TestLoadAtlasFromCache:
         info = {"files": [{"name": p.name} for p in tmp_path.iterdir()]}
         with pytest.raises(ValueError, match="n x 3"):
             _load_atlas_from_cache(tmp_path, info)
+
+
+def test_cache_dir_honours_env_var(monkeypatch, tmp_path):
+    import importlib
+
+    import ggsegpy.registry as registry
+
+    monkeypatch.setenv("GGSEGPY_CACHE", str(tmp_path))
+    try:
+        assert importlib.reload(registry).CACHE_DIR == tmp_path
+    finally:
+        monkeypatch.delenv("GGSEGPY_CACHE")
+        importlib.reload(registry)

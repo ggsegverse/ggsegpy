@@ -1,0 +1,106 @@
+---
+title: Offline Atlases
+engine: markdown
+---
+
+The three bundled atlases (`dk()`, `aseg()`, `tracula()`) never touch the
+network. Every other atlas comes from `fetch_atlas()`, which downloads once
+and then reads from a local cache. This page is for the cases where the
+machine doing the plotting cannot download at all: a cluster node, a locked
+down laptop, a container built without network access.
+
+## How the cache works
+
+`fetch_atlas("ggsegSchaefer")` does three things:
+
+1. reads the registry, a JSON index of every atlas package and the files it
+   ships, and caches it as `registry.json` for 24 hours;
+2. downloads the package's files into `<cache>/ggsegSchaefer/v<version>/`,
+   checking each against its SHA-256 digest;
+3. loads the atlas from those files.
+
+On a later call every file is already there and verified, so nothing is
+downloaded. When the registry is older than 24 hours ggsegpy tries to refresh
+it and, if that fails, silently keeps the cached copy. The cache therefore
+works offline as long as it is complete.
+
+The cache lives at `~/.cache/ggsegpy`. Set `GGSEGPY_CACHE` **before importing
+ggsegpy** to put it elsewhere, for instance on shared storage that every
+cluster node can read:
+
+```bash
+export GGSEGPY_CACHE=/shared/ggsegpy-cache
+```
+
+## Carry the cache to the offline machine
+
+On a machine with internet access, fetch everything you will need:
+
+```{python}
+#| eval: false
+from ggsegpy import fetch_atlas, list_atlases
+
+print(list_atlases().keys())
+fetch_atlas("ggsegSchaefer")
+fetch_atlas("ggsegDestrieux")
+```
+
+Then copy the whole cache directory to the offline machine, keeping its
+layout:
+
+```bash
+rsync -a ~/.cache/ggsegpy/ cluster:~/.cache/ggsegpy/
+```
+
+On the offline machine the same calls now work without any download:
+
+```{python}
+#| eval: false
+from ggsegpy import fetch_atlas
+
+schaefer = fetch_atlas("ggsegSchaefer")
+```
+
+A package that ships several atlases, such as `ggsegSchaefer`, returns a
+dict keyed by atlas name; pick the one you want with
+`schaefer["schaefer7_400"]`.
+
+## Load a directory of files directly
+
+If you were handed the parquet files some other way, skip the registry and
+cache entirely. Each atlas is four files, which the atlas package attaches to
+its GitHub release:
+
+| File | Content |
+|------|---------|
+| `{name}_core.parquet` | one row per region: `label`, `hemi`, `region`, `display`, colour |
+| `{name}_2d.parquet` | 2D polygon geometry, if the atlas has it |
+| `{name}_3d.parquet` | vertex indices, meshes or tract centerlines, if the atlas has them |
+| `{name}_meta.json` | the atlas name and type |
+
+Put them in one directory and load by name:
+
+```{python}
+#| eval: false
+from pathlib import Path
+from ggsegpy.atlases import load_atlas
+
+atlas = load_atlas("schaefer7_400", Path("/data/atlases"))
+```
+
+This is also the way to load an atlas you exported yourself from R with
+ggseg.formats, through the `export_atlas()` function in
+[ggsegpy-data](https://github.com/ggsegverse/ggsegpy-data/blob/main/scripts/export_fun.R).
+
+## Housekeeping
+
+```{python}
+#| eval: false
+from ggsegpy import clear_cache
+
+clear_cache("ggsegSchaefer")  # one package
+clear_cache()                 # everything, including the registry
+```
+
+A new release of an atlas package gets a new `v<version>` folder; the old one
+is not deleted until you clear it.
