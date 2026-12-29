@@ -1,6 +1,9 @@
 project:
   type: website
   output-dir: _site
+  # Quarto rewrites a path outside the project but does not copy the file, so
+  # the navbar logo would 404. Copy it in and keep man/figures as the source.
+  pre-render: _scripts/copy-logo.py
 
 website:
   title: ggsegpy
@@ -10,6 +13,8 @@ website:
 
   navbar:
     background: primary
+    logo: logo.png
+    logo-alt: ggsegpy
     left:
       - text: Get Started
         href: getting-started.qmd
