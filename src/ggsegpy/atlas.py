@@ -12,7 +12,7 @@ from ggsegpy.data import (
     SubcorticalData,
     TractData,
 )
-from ggsegpy.validation import validate_atlas, validate_atlas_type
+from ggsegpy.validation import AtlasType, validate_atlas, validate_atlas_type
 
 if TYPE_CHECKING:
     import geopandas as gpd
@@ -53,7 +53,7 @@ class BrainAtlas:
     """
 
     atlas: str
-    type: str
+    type: AtlasType
     core: pd.DataFrame
     data: AtlasData
     palette: dict[str, str] = field(default_factory=dict)

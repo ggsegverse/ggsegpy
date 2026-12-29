@@ -3,8 +3,8 @@ title: Offline Atlases
 engine: markdown
 ---
 
-The three bundled atlases (`dk()`, `aseg()`, `tracula()`) never touch the
-network. Every other atlas comes from `fetch_atlas()`, which downloads once
+The five bundled atlases (`dk()`, `aseg()`, `tracula()`, `suit()`,
+`hippunfold()`) never touch the network. Every other atlas comes from `fetch_atlas()`, which downloads once
 and then reads from a local cache. This page is for the cases where the
 machine doing the plotting cannot download at all: a cluster node, a locked
 down laptop, a container built without network access.
@@ -68,14 +68,15 @@ dict keyed by atlas name; pick the one you want with
 ## Load a directory of files directly
 
 If you were handed the parquet files some other way, skip the registry and
-cache entirely. Each atlas is four files, which the atlas package attaches to
-its GitHub release:
+cache entirely. Each atlas is four files (five for a cerebellar atlas), which
+the atlas package attaches to its GitHub release:
 
 | File | Content |
 |------|---------|
 | `{name}_core.parquet` | one row per region: `label`, `hemi`, `region`, `display`, colour |
 | `{name}_2d.parquet` | 2D polygon geometry, if the atlas has it |
 | `{name}_3d.parquet` | vertex indices, meshes or tract centerlines, if the atlas has them |
+| `{name}_nuclei.parquet` | deep-nuclei meshes, cerebellar atlases only |
 | `{name}_meta.json` | the atlas name and type |
 
 Put them in one directory and load by name:

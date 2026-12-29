@@ -30,13 +30,15 @@ pip install ggsegpy
 
 ## What's included
 
-Three atlases ship with the package:
+The same five atlases as R's ggseg.formats ship with the package:
 
 | Atlas | Type | Regions |
 |-------|------|---------|
 | `dk()` | Cortical | Desikan-Killiany parcellation (34 × 2 hemispheres) |
 | `aseg()` | Subcortical | FreeSurfer subcortical segmentation |
 | `tracula()` | White matter | TRACULA tract atlas |
+| `suit()` | Cerebellar | SUIT cerebellar lobules and deep nuclei |
+| `hippunfold()` | Hippocampal | HippUnfold hippocampal subfields |
 
 Each works in both 2D and 3D:
 

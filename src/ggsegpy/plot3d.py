@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from ggsegpy.data import HemiMesh
+from ggsegpy.data import BrainMeshes, HemiMesh, SurfaceMesh
 from ggsegpy.join import brain_join
 
 if TYPE_CHECKING:
@@ -75,6 +75,8 @@ def add_brain_meshes(
         Opacity for NA regions.
     surface
         Surface type for cortical atlases: 'inflated', 'pial', 'white', 'semi_inflated'.
+        Cerebellar and hippocampal atlases always draw on their own SUIT and
+        HippUnfold meshes and ignore it.
     """
     raise NotImplementedError(
         f"No 3D rendering method for atlas type: {type(atlas).__name__}"
@@ -219,6 +221,10 @@ def _register_dispatch_methods():
         suit = atlas.data.mesh.get("suit") if atlas.data.mesh else None
         if suit is None or suit.whole is None or atlas.data.ggseg3d is None:
             return
+        nuclei = atlas.data.nuclei
+        draw_nuclei = (
+            nuclei is not None and atlas.core["label"].isin(nuclei["label"]).any()
+        )
         fig.add_trace(
             _vertex_coloured_mesh(
                 suit.whole,
@@ -230,10 +236,10 @@ def _register_dispatch_methods():
                 na_color=na_color,
                 name="cerebellum",
                 # Deep nuclei sit inside; the surface is see-through, as in ggseg3d.
-                opacity=0.3 if atlas.data.nuclei is not None else 1.0,
+                opacity=0.3 if draw_nuclei else 1.0,
             )
         )
-        if atlas.data.nuclei is not None:
+        if draw_nuclei:
             _add_subcortical_meshes(
                 fig=fig,
                 atlas=atlas,
@@ -276,7 +282,9 @@ def ggseg3d(
     atlas
         Brain atlas to plot. Defaults to dk() if not specified.
     hemisphere
-        Hemisphere(s) to show: 'left', 'right', or list of both.
+        Hemisphere(s) to show: 'left', 'right', or list of both. The SUIT
+        cerebellum is one mesh, so a cerebellar atlas greys out the other
+        side rather than hiding it.
     surface
         Surface type for cortical atlases: 'inflated', 'pial', 'white', 'semi_inflated'.
     color
@@ -430,6 +438,21 @@ def _vertex_coloured_mesh(
     )
 
 
+def _hemisphere_surface(meshes: BrainMeshes, surface: str) -> SurfaceMesh:
+    """The named surface, which must carry a left and a right mesh."""
+    surface_mesh = meshes.get(surface)
+    if surface_mesh is None or surface_mesh.lh is None or surface_mesh.rh is None:
+        available = [
+            name
+            for name, mesh in meshes.surfaces.items()
+            if mesh.lh is not None and mesh.rh is not None
+        ]
+        raise ValueError(
+            f"Surface '{surface}' has no per-hemisphere mesh. Available: {available}"
+        )
+    return surface_mesh
+
+
 def _add_cortical_surfaces(
     fig: go.Figure,
     atlas: BrainAtlas,
@@ -447,19 +470,13 @@ def _add_cortical_surfaces(
     meshes = atlas.data.mesh
     core = atlas.core
 
-    if meshes is None or ggseg3d_df is None:
+    if meshes is None:
         return
 
-    surface_mesh = meshes.get(surface)
-    if surface_mesh is None:
-        surface_mesh = meshes.get("inflated")
-    if surface_mesh is None:
-        return
+    surface_mesh = _hemisphere_surface(meshes, surface)
 
     for hemi in core["hemi"].unique():
         hemi_mesh = surface_mesh.lh if hemi == "left" else surface_mesh.rh
-        if hemi_mesh is None:
-            continue
         fig.add_trace(
             _vertex_coloured_mesh(
                 hemi_mesh,
@@ -836,10 +853,7 @@ def add_glassbrain(
     if meshes is None:
         return fig
 
-    surface_mesh = meshes.get(surface)
-    if surface_mesh is None:
-        available = meshes.available_surfaces
-        raise ValueError(f"Surface '{surface}' not found. Available: {available}")
+    surface_mesh = _hemisphere_surface(meshes, surface)
 
     if hemisphere is None:
         hemis = ["left", "right"]

@@ -12,7 +12,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 BUNDLED = Path(__file__).resolve().parent.parent / "src/ggsegpy/atlases/data"
-NOT_ATLAS = {".gitkeep"}
+EXPORTED = {".parquet", ".json"}
 
 
 def same_content(a: Path, b: Path) -> bool:
@@ -22,8 +22,8 @@ def same_content(a: Path, b: Path) -> bool:
 
 
 def drift(fresh: Path, bundled: Path = BUNDLED) -> list[str]:
-    fresh_names = {p.name for p in fresh.iterdir()} - NOT_ATLAS
-    bundled_names = {p.name for p in bundled.iterdir()} - NOT_ATLAS
+    fresh_names = {p.name for p in fresh.iterdir() if p.suffix in EXPORTED}
+    bundled_names = {p.name for p in bundled.iterdir() if p.suffix in EXPORTED}
     problems = [
         f"{n}: ggseg.formats ships it, ggsegpy does not"
         for n in fresh_names - bundled_names

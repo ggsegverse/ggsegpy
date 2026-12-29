@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from ggsegpy.registry import (
@@ -68,14 +70,23 @@ class TestLoadAtlasFromCache:
             _load_atlas_from_cache(tmp_path, info)
 
 
-def test_cache_dir_honours_env_var(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("{tmp}", "{tmp}"),
+        ("~/ggsegpy-cache", str(Path.home() / "ggsegpy-cache")),
+        ("", str(Path.home() / ".cache" / "ggsegpy")),
+    ],
+)
+def test_cache_dir_honours_env_var(monkeypatch, tmp_path, value, expected):
     import importlib
 
     import ggsegpy.registry as registry
 
-    monkeypatch.setenv("GGSEGPY_CACHE", str(tmp_path))
+    monkeypatch.setenv("GGSEGPY_CACHE", value.format(tmp=tmp_path))
     try:
-        assert importlib.reload(registry).CACHE_DIR == tmp_path
+        cache_dir = importlib.reload(registry).CACHE_DIR
     finally:
         monkeypatch.delenv("GGSEGPY_CACHE")
         importlib.reload(registry)
+    assert cache_dir == Path(expected.format(tmp=tmp_path)).resolve()

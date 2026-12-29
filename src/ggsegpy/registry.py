@@ -15,7 +15,11 @@ if TYPE_CHECKING:
 REGISTRY_URL = (
     "https://api.github.com/repos/ggsegverse/ggsegpy-data/contents/registry.json"
 )
-CACHE_DIR = Path(os.environ.get("GGSEGPY_CACHE", Path.home() / ".cache" / "ggsegpy"))
+CACHE_DIR = (
+    Path(os.environ.get("GGSEGPY_CACHE") or Path.home() / ".cache" / "ggsegpy")
+    .expanduser()
+    .resolve()
+)
 
 
 def list_atlases(refresh: bool = False) -> dict[str, dict]:

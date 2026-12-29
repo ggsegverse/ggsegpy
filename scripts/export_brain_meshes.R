@@ -7,7 +7,11 @@
 # scripts/rebuild_atlases.R sources this file and calls export_brain_meshes().
 
 mesh_row <- function(mesh, hemi, surface) {
-  faces <- as.matrix(mesh$faces) - min(as.matrix(mesh$faces))
+  # ggseg.meshes declares its base; ggseg.formats meshes are 0-based.
+  base <- attr(mesh, "face_index_base")
+  if (is.null(base)) base <- min(as.matrix(mesh$faces))
+  faces <- as.matrix(mesh$faces) - base
+  stopifnot(min(faces) >= 0, max(faces) < nrow(mesh$vertices))
   df <- data.frame(hemi = hemi, surface = surface)
   df$vertices_x <- list(mesh$vertices$x)
   df$vertices_y <- list(mesh$vertices$y)

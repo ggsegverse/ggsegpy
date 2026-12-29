@@ -155,22 +155,79 @@ class TestFlatmapAtlases:
             for v in atlas.data.ggseg3d["vertex_indices"]
         )
         assert int(mesh.faces.min().min()) == 0
-        fig = ggseg3d(atlas=atlas)
-        assert fig.data[0].name == "cerebellum" and fig.data[0].opacity == 0.3
-        assert len(fig.data) == 1 + len(atlas.data.nuclei)
-        assert set(atlas.data.nuclei["label"]) <= set(atlas.labels)
+        fig = ggseg3d(atlas=atlas, palette={"left_I_IV": "#FF0000"})
+        surface, *nuclei = fig.data
+        assert surface.name == "cerebellum" and surface.opacity == 0.3
+        assert "#FF0000" in surface.vertexcolor
+        assert len(nuclei) == len(atlas.data.nuclei)
+        first = atlas.data.nuclei.set_index("label").loc[nuclei[0].name, "vertices"]
+        assert list(nuclei[0].x) == [v[0] for v in first]
 
-    def test_hippunfold_draws_one_hemisphere_mesh_each_at_mni_position(self):
+    def test_suit_without_nuclei_in_view_is_opaque(self):
+        fig = ggseg3d(atlas=suit(), hemisphere="midline")
+        assert len(fig.data) == 1 and fig.data[0].opacity == 1.0
+
+    def test_hippunfold_draws_each_hemisphere_mesh_at_its_mni_position(self):
         atlas = hippunfold()
         hipp = atlas.data.mesh.get("hippunfold")
-        assert len(hipp.lh.vertices) == len(
-            atlas.data.ggseg3d["vertex_indices"]
-            .map(max)
-            .pipe(lambda m: range(m.max() + 1))
-        )
-        fig = ggseg3d(atlas=atlas)
+        for hemi, mesh in (("left", hipp.lh), ("right", hipp.rh)):
+            labels = atlas.core.loc[atlas.core["hemi"] == hemi, "label"]
+            indices = atlas.data.ggseg3d.set_index("label").loc[
+                labels, "vertex_indices"
+            ]
+            assert indices.map(max).max() < len(mesh.vertices)
+        fig = ggseg3d(atlas=atlas, palette={"left_CA1": "#FF0000"})
         assert [t.name for t in fig.data] == ["left hemisphere", "right hemisphere"]
-        assert max(fig.data[0].x) < 0 < min(fig.data[1].x)
+        assert list(fig.data[0].x) == hipp.lh.vertices["x"].tolist()
+        assert list(fig.data[1].x) == hipp.rh.vertices["x"].tolist()
+        assert "#FF0000" in fig.data[0].vertexcolor
+        assert "#FF0000" not in fig.data[1].vertexcolor
+
+    def test_cortical_hemispheres_are_coloured_separately(self):
+        fig = ggseg3d(atlas=dk(), palette={"lh_bankssts": "#FF0000"})
+        assert "#FF0000" in fig.data[0].vertexcolor
+        assert "#FF0000" not in fig.data[1].vertexcolor
+
+    def test_whole_only_surface_is_refused_for_hemisphere_atlases(self):
+        from ggsegpy import add_glassbrain
+
+        with pytest.raises(ValueError, match="no per-hemisphere mesh"):
+            ggseg3d(atlas=dk(), surface="suit")
+        with pytest.raises(ValueError, match="no per-hemisphere mesh"):
+            add_glassbrain(ggseg3d(atlas=dk()), surface="suit")
+
+    def test_region_and_view_verbs_keep_the_nuclei_table(self):
+        from ggsegpy import atlas_region_remove, atlas_view_keep
+
+        pruned = atlas_region_remove(suit(), "Dentate")
+        assert "left_Dentate" not in set(pruned.data.nuclei["label"])
+        assert len(ggseg3d(atlas=pruned).data) == 1 + len(pruned.data.nuclei)
+        flat = atlas_view_keep(suit(), "flatmap")
+        assert set(flat.data.ggseg["view"]) == {"flatmap"}
+        assert len(flat.data.nuclei) == 6
+
+    def test_predicates_and_data_class_checks(self):
+        from ggsegpy import (
+            CerebellarAtlas,
+            CorticalData,
+            HippocampalAtlas,
+            is_cerebellar_atlas,
+            is_hippocampal_atlas,
+        )
+
+        assert is_cerebellar_atlas(suit()) and not is_cerebellar_atlas(dk())
+        assert is_hippocampal_atlas(hippunfold()) and not is_hippocampal_atlas(suit())
+        with pytest.raises(TypeError, match="CerebellarData"):
+            CerebellarAtlas(
+                atlas="x",
+                type="cerebellar",
+                core=suit().core,
+                data=CorticalData(ggseg=None, ggseg3d=None),
+            )
+        with pytest.raises(TypeError, match="CorticalData"):
+            HippocampalAtlas(
+                atlas="x", type="hippocampal", core=suit().core, data=suit().data
+            )
 
     def test_bundled_meshes_cover_every_surface(self):
         meshes = dk().data.mesh
@@ -184,7 +241,7 @@ class TestFlatmapAtlases:
         }
         assert meshes.get("suit").lh is None and meshes.get("suit").whole is not None
 
-    def test_bundled_set_matches_ggseg_formats(self):
+    def test_drift_check_reports_missing_extra_and_changed_files(self, tmp_path):
         import importlib.util
 
         spec = importlib.util.spec_from_file_location(
@@ -192,5 +249,19 @@ class TestFlatmapAtlases:
         )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        assert module.drift(DATA_DIR) == []
-        assert module.drift(DATA_DIR, DATA_DIR.parent) != []
+
+        fresh = tmp_path / "fresh"
+        shutil.copytree(DATA_DIR, fresh)
+        assert module.drift(fresh, DATA_DIR) == []
+
+        (fresh / "dk_meta.json").write_text('{"atlas": "dk", "type": "tract"}')
+        (fresh / "suit_nuclei.parquet").unlink()
+        (fresh / "extra_core.parquet").write_bytes(
+            (DATA_DIR / "dk_core.parquet").read_bytes()
+        )
+        (fresh / ".DS_Store").write_bytes(b"")
+        assert module.drift(fresh, DATA_DIR) == [
+            "dk_meta.json: content differs",
+            "extra_core.parquet: ggseg.formats ships it, ggsegpy does not",
+            "suit_nuclei.parquet: ggsegpy ships it, ggseg.formats does not",
+        ]

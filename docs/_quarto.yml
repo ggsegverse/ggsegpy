@@ -157,3 +157,5 @@ quartodoc:
         - CorticalAtlas
         - SubcorticalAtlas
         - TractAtlas
+        - CerebellarAtlas
+        - HippocampalAtlas

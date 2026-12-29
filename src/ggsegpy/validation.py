@@ -28,11 +28,12 @@ def validate_core(core: pd.DataFrame) -> list[str]:
     return errors
 
 
-def validate_atlas_type(
-    atlas_type: str,
-) -> Literal[
+AtlasType = Literal[
     "cortical", "subcortical", "white_matter", "tract", "cerebellar", "hippocampal"
-]:
+]
+
+
+def validate_atlas_type(atlas_type: str) -> AtlasType:
     valid_types = {
         "cortical",
         "subcortical",

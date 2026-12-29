@@ -22,5 +22,7 @@ for (name in sort(getNamespaceExports(ns))) {
   if (ggseg.formats::is_ggseg_atlas(atlas)) export_atlas(atlas, name, out_dir)
 }
 
-source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(), value = TRUE))), "export_brain_meshes.R"))
+script_arg <- grep("--file=", commandArgs(), value = TRUE)
+if (length(script_arg) == 0) stop("Run with Rscript, not source(): the mesh exporter is located relative to this file.")
+source(file.path(dirname(sub("--file=", "", script_arg)), "export_brain_meshes.R"))
 export_brain_meshes(out_dir)
