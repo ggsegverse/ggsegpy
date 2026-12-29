@@ -46,6 +46,8 @@ website:
             - reference/dk.qmd
             - reference/aseg.qmd
             - reference/tracula.qmd
+            - reference/suit.qmd
+            - reference/hippunfold.qmd
             - reference/fetch_atlas.qmd
             - reference/list_atlases.qmd
             - reference/clear_cache.qmd
@@ -102,6 +104,8 @@ quartodoc:
         - dk
         - aseg
         - tracula
+        - suit
+        - hippunfold
         - fetch_atlas
         - list_atlases
         - clear_cache

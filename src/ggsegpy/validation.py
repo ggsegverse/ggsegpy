@@ -30,8 +30,17 @@ def validate_core(core: pd.DataFrame) -> list[str]:
 
 def validate_atlas_type(
     atlas_type: str,
-) -> Literal["cortical", "subcortical", "white_matter", "tract"]:
-    valid_types = {"cortical", "subcortical", "white_matter", "tract"}
+) -> Literal[
+    "cortical", "subcortical", "white_matter", "tract", "cerebellar", "hippocampal"
+]:
+    valid_types = {
+        "cortical",
+        "subcortical",
+        "white_matter",
+        "tract",
+        "cerebellar",
+        "hippocampal",
+    }
     if atlas_type not in valid_types:
         raise ValueError(f"atlas type must be one of {valid_types}, got: {atlas_type}")
     return atlas_type  # type: ignore[return-value]

@@ -47,7 +47,7 @@ class TestLoadAtlasFromCache:
         from tests.test_atlases import copy_atlas_files
 
         copy_atlas_files("dk", tmp_path, "ok")
-        copy_atlas_files("dk", tmp_path, "cb", atlas_type="cerebellar")
+        copy_atlas_files("dk", tmp_path, "cb", atlas_type="spinal")
         info = {"files": [{"name": p.name} for p in tmp_path.iterdir()]}
         with pytest.warns(UserWarning, match="Skipping cb"):
             atlas = _load_atlas_from_cache(tmp_path, info)

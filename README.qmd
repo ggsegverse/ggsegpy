@@ -102,6 +102,10 @@ print([r for r in atlas_regions(renamed) if "sup." in r][:3])
 | `dk()` | Cortical | Desikan-Killiany parcellation |
 | `aseg()` | Subcortical | FreeSurfer subcortical segmentation |
 | `tracula()` | White matter | TRACULA tract atlas |
+| `suit()` | Cerebellar | SUIT cerebellar flatmap and deep nuclei (2D) |
+| `hippunfold()` | Hippocampal | HippUnfold hippocampal subfields (2D) |
+
+The same five atlases ship with R's ggseg.formats; a weekly check re-exports them and fails if the two sets differ.
 
 ## Features
 

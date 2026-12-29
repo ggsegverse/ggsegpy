@@ -1,11 +1,22 @@
 #!/usr/bin/env Rscript
-# Usage: Rscript scripts/rebuild_atlases.R
-# Re-export the bundled dk/aseg/tracula atlases from the installed
-# ggseg.formats. The format lives in ggsegpy-data so the registry and
-# the bundled atlases stay identical.
-source(Sys.getenv("GGSEGPY_EXPORT_FUN", "https://raw.githubusercontent.com/ggsegverse/ggsegpy-data/main/scripts/export_fun.R"))
+# Usage: Rscript scripts/rebuild_atlases.R [out_dir]
+# Re-export every atlas bundled with the installed ggseg.formats, so the
+# bundled set never drifts from R's. The format lives in ggsegpy-data so
+# the registry and the bundled atlases stay identical.
+# .github/workflows/atlas-drift.yml runs this into a scratch directory and
+# compares it with src/ggsegpy/atlases/data.
+source(Sys.getenv(
+  "GGSEGPY_EXPORT_FUN",
+  "https://raw.githubusercontent.com/ggsegverse/ggsegpy-data/main/scripts/export_fun.R"
+))
 
-out_dir <- "src/ggsegpy/atlases/data"
-export_atlas(ggseg.formats::dk(), "dk", out_dir)
-export_atlas(ggseg.formats::aseg(), "aseg", out_dir)
-export_atlas(ggseg.formats::tracula(), "tracula", out_dir)
+out_dir <- commandArgs(trailingOnly = TRUE)[1]
+if (is.na(out_dir)) out_dir <- "src/ggsegpy/atlases/data"
+
+ns <- asNamespace("ggseg.formats")
+for (name in sort(getNamespaceExports(ns))) {
+  accessor <- get(name, ns)
+  if (!is.function(accessor) || length(formals(accessor)) > 0) next
+  atlas <- tryCatch(accessor(), error = function(e) NULL)
+  if (ggseg.formats::is_ggseg_atlas(atlas)) export_atlas(atlas, name, out_dir)
+}

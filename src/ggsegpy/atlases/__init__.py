@@ -36,6 +36,14 @@ def tracula() -> TractAtlas:
     return load_atlas("tracula", DATA_DIR)
 
 
+def suit() -> BrainAtlas:
+    return load_atlas("suit", DATA_DIR)
+
+
+def hippunfold() -> BrainAtlas:
+    return load_atlas("hippunfold", DATA_DIR)
+
+
 def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
     """Build an atlas from the parquet tables ggsegpy-data's exporter writes.
 
@@ -82,9 +90,19 @@ def load_atlas(name: str, data_dir: Path) -> BrainAtlas:
             data=TractData(ggseg=ggseg, ggseg3d=_load_centerlines(path_3d)),
             palette=palette,
         )
+    if atlas_type in ("cerebellar", "hippocampal"):
+        # Drawn in 2D only: ggsegpy ships no SUIT or HippUnfold meshes yet.
+        return BrainAtlas(
+            atlas=meta["atlas"],
+            type=atlas_type,
+            core=core,
+            data=CorticalData(ggseg=ggseg, ggseg3d=None),
+            palette=palette,
+        )
     raise UnsupportedAtlasType(
-        f"Atlas '{name}' has type '{atlas_type}', which ggsegpy cannot draw yet. "
-        "Supported: cortical, subcortical, white_matter, tract."
+        f"Atlas '{name}' has type '{atlas_type}', which ggsegpy cannot draw. "
+        "Supported: cortical, subcortical, white_matter, tract, cerebellar, "
+        "hippocampal."
     )
 
 

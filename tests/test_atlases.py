@@ -17,6 +17,8 @@ from ggsegpy import (
     dk,
     geom_brain,
     ggseg3d,
+    hippunfold,
+    suit,
     tracula,
 )
 from ggsegpy.atlases import DATA_DIR, load_atlas
@@ -118,8 +120,8 @@ class TestLoadAtlas:
         assert atlas.type == "white_matter"
 
     def test_unsupported_type_raises(self, tmp_path):
-        copy_atlas_files("dk", tmp_path, "cb", atlas_type="cerebellar")
-        with pytest.raises(ValueError, match="cerebellar"):
+        copy_atlas_files("dk", tmp_path, "cb", atlas_type="spinal")
+        with pytest.raises(ValueError, match="spinal"):
             load_atlas("cb", tmp_path)
 
 
@@ -137,3 +139,25 @@ class TestLoadAtlasFromCache:
         info = {"files": [{"name": p.name} for p in tmp_path.iterdir()]}
         atlases = _load_atlas_from_cache(tmp_path, info)
         assert set(atlases) == {"a", "b"}
+
+
+class TestFlatmapAtlases:
+    @pytest.mark.parametrize("accessor", [suit, hippunfold])
+    def test_loads_and_draws_in_2d_only(self, accessor):
+        atlas = accessor()
+        assert atlas.type in ("cerebellar", "hippocampal")
+        assert atlas.data.ggseg3d is None
+        assert isinstance(ggplot() + geom_brain(atlas=atlas), ggplot)
+        with pytest.raises(ValueError, match="no 3D"):
+            ggseg3d(atlas=atlas)
+
+    def test_bundled_set_matches_ggseg_formats(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "check_atlas_drift", DATA_DIR.parents[3] / "scripts/check_atlas_drift.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        assert module.drift(DATA_DIR) == []
+        assert module.drift(DATA_DIR, DATA_DIR.parent) != []

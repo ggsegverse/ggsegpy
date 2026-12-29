@@ -35,7 +35,7 @@ from ggsegpy.atlas_utils import (
     atlas_view_reorder,
     atlas_views,
 )
-from ggsegpy.atlases import aseg, dk, tracula
+from ggsegpy.atlases import aseg, dk, hippunfold, suit, tracula
 from ggsegpy.data import (
     AtlasData,
     BrainMeshes,
@@ -124,6 +124,7 @@ __all__ = [
     "generate_palette",
     "geom_brain",
     "ggseg3d",
+    "hippunfold",
     "is_cortical_atlas",
     "is_ggseg_atlas",
     "is_subcortical_atlas",
@@ -146,6 +147,7 @@ __all__ = [
     "set_surface_color",
     "SubcorticalAtlas",
     "SubcorticalData",
+    "suit",
     "SurfaceMesh",
     "theme_brain",
     "theme_brain_void",

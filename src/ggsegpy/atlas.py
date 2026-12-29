@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -47,7 +47,7 @@ class BrainAtlas:
     """
 
     atlas: str
-    type: Literal["cortical", "subcortical", "white_matter", "tract"]
+    type: str
     core: pd.DataFrame
     data: AtlasData
     palette: dict[str, str] = field(default_factory=dict)
