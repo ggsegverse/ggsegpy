@@ -1,0 +1,20 @@
+on:
+  push:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - .github/workflows/update-codemeta.yml
+  workflow_dispatch:
+
+name: update-codemeta
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-codemeta:
+    uses: ggsegverse/.github/.github/workflows/update-codemeta.yaml@main
+    with:
+      language: python
+    secrets: inherit

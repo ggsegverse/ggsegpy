@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [
-    { name = "Athanasia Mowinckel" }
+    { name = "Athanasia M. Mowinckel" }
 ]
 keywords = ["brain", "atlas", "visualization", "neuroscience", "neuroimaging"]
 classifiers = [
@@ -21,6 +21,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Visualization",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
 ]
@@ -49,6 +50,12 @@ Homepage = "https://ggsegverse.github.io/ggsegpy/"
 Repository = "https://github.com/ggsegverse/ggsegpy"
 Documentation = "https://ggsegverse.github.io/ggsegpy/"
 Issues = "https://github.com/ggsegverse/ggsegpy/issues"
+
+[tool.codemeta]
+developmentStatus = "https://www.repostatus.org/#active"
+authors = [
+    { name = "Athanasia M. Mowinckel", orcid = "0000-0002-5756-0223", affiliation = "Center for Lifespan Changes in Brain and Cognition (LCBC), University of Oslo" },
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ggsegpy"]
