@@ -24,9 +24,20 @@ pip install git+https://github.com/ggsegverse/ggsegpy.git
 
 ## 2D Visualization
 
+Every atlas can draw itself, which is the quickest way to see one:
+
+```{python}
+from ggsegpy import dk
+
+dk().plot()
+```
+
+**Built from layers**, which is what you want as soon as you need to change
+something:
+
 ```{python}
 from plotnine import ggplot, aes
-from ggsegpy import geom_brain, dk
+from ggsegpy import geom_brain
 
 ggplot() + geom_brain(atlas=dk())
 ```
