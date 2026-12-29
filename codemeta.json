@@ -1,0 +1,46 @@
+{
+  "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
+  "@type": "SoftwareSourceCode",
+  "identifier": "ggsegpy",
+  "name": "ggsegpy",
+  "description": "Brain atlas visualization in Python - port of the R ggseg ecosystem",
+  "version": "0.1.0",
+  "license": "https://spdx.org/licenses/MIT",
+  "codeRepository": "https://github.com/ggsegverse/ggsegpy",
+  "issueTracker": "https://github.com/ggsegverse/ggsegpy/issues",
+  "url": "https://ggsegverse.github.io/ggsegpy/",
+  "programmingLanguage": {
+    "@type": "ComputerLanguage",
+    "name": "Python",
+    "url": "https://www.python.org"
+  },
+  "runtimePlatform": "Python >=3.10",
+  "author": [
+    {
+      "@type": "Person",
+      "givenName": "Athanasia M.",
+      "familyName": "Mowinckel",
+      "@id": "https://orcid.org/0000-0002-5756-0223",
+      "affiliation": {
+        "@type": "Organization",
+        "name": "Center for Lifespan Changes in Brain and Cognition (LCBC), University of Oslo"
+      }
+    }
+  ],
+  "keywords": [
+    "brain",
+    "atlas",
+    "visualization",
+    "neuroscience",
+    "neuroimaging"
+  ],
+  "softwareRequirements": [
+    "pandas>=2.0",
+    "geopandas>=0.14",
+    "plotnine>=0.13",
+    "plotly>=5.18",
+    "numpy>=1.24",
+    "pyarrow>=14.0"
+  ],
+  "developmentStatus": "https://www.repostatus.org/#active"
+}
