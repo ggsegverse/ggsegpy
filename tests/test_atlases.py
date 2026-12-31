@@ -41,8 +41,8 @@ class TestLoadAtlas:
         atlas = dk()
         row = atlas.core[atlas.core["label"] == "lh_bankssts"].iloc[0]
         assert row["region"] == "bankssts"
-        assert row["display"] == "banks of superior temporal sulcus"
-        assert atlas_display(atlas)[0] == "banks of superior temporal sulcus"
+        assert row["display"] == "Banks of Superior Temporal Sulcus"
+        assert atlas_display(atlas)[0] == "Banks of Superior Temporal Sulcus"
 
     def test_context_geometry_has_no_core_row(self):
         atlas = dk()
